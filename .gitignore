@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+.repertorium-*/
+.chrome-repertorium-*/
+tests/out*/
+repertorium-data/
+*.log
+*.exe
+*.zip
+Thumbs.db
+.DS_Store

@@ -1,0 +1,309 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Repertorium 分析台只读查询接口",
+    "version": "1.1.0",
+    "description": "本接口只在本机回环地址提供，Tabularium 通过运行时发现文件取得端口与令牌。所有资源接口只读。阅读端搜索使用 group_by=document 得到按文件名归集的组；参考 Markdown 的资料内链接协议为 repertorium://，消费方应转换为应用内跳转。阅读规范见 Repertorium 需求文档第 4.4 节。"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:{port}/api/v1",
+      "description": "实际端口以数据目录的 runtime.json 为准",
+      "variables": {"port": {"default": "7790"}}
+    }
+  ],
+  "security": [{"TokenAuth": []}],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "存活与版本（无需令牌）",
+        "security": [],
+        "responses": {
+          "200": {"description": "服务就绪", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Health"}}}}
+        }
+      }
+    },
+    "/documents": {
+      "get": {
+        "operationId": "listDocuments",
+        "summary": "分页浏览已发布资料目录",
+        "parameters": [
+          {"$ref": "#/components/parameters/Limit"},
+          {"$ref": "#/components/parameters/Cursor"},
+          {"name": "format", "in": "query", "schema": {"type": "string"}, "description": "按来源格式筛选，例如 docx、xlsx、html"},
+          {"name": "status", "in": "query", "schema": {"type": "string", "enum": ["ready", "partial"]}}
+        ],
+        "responses": {
+          "200": {"description": "资料摘要列表", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DocumentPage"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"}
+        }
+      }
+    },
+    "/documents/{document_id}": {
+      "get": {
+        "operationId": "getDocument",
+        "summary": "资料详情与版本列表",
+        "parameters": [{"$ref": "#/components/parameters/DocumentId"}],
+        "responses": {
+          "200": {"description": "详情", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DocumentDetail"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "410": {"$ref": "#/components/responses/Removed"}
+        }
+      }
+    },
+    "/documents/{document_id}/content": {
+      "get": {
+        "operationId": "getContent",
+        "summary": "取某版本的权威规范内容",
+        "parameters": [{"$ref": "#/components/parameters/DocumentId"}, {"$ref": "#/components/parameters/Version"}],
+        "responses": {
+          "200": {"description": "可渲染的规范内容；不含任何机器绝对路径", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Content"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "410": {"$ref": "#/components/responses/Removed"}
+        }
+      }
+    },
+    "/documents/{document_id}/markdown": {
+      "get": {
+        "operationId": "getMarkdown",
+        "summary": "取按阅读规范生成的参考 Markdown 投影",
+        "parameters": [{"$ref": "#/components/parameters/DocumentId"}, {"$ref": "#/components/parameters/Version"}],
+        "responses": {
+          "200": {"description": "完整 Markdown。显式锚点是渲染器生成的；资料内链接使用 repertorium://document/…；图片地址需另行带令牌取回", "headers": {"X-Content-Hash": {"schema": {"type": "string"}}, "X-Repertorium-Version": {"schema": {"type": "string"}}}, "content": {"text/markdown": {"schema": {"type": "string"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "410": {"$ref": "#/components/responses/Removed"}
+        }
+      }
+    },
+    "/documents/{document_id}/outline": {
+      "get": {
+        "operationId": "getOutline",
+        "summary": "取由真实标题生成的规范目录",
+        "parameters": [{"$ref": "#/components/parameters/DocumentId"}, {"$ref": "#/components/parameters/Version"}],
+        "responses": {
+          "200": {"description": "嵌套标题树", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Outline"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "410": {"$ref": "#/components/responses/Removed"}
+        }
+      }
+    },
+    "/documents/{document_id}/tables": {
+      "get": {
+        "operationId": "listTables",
+        "summary": "列出版本内的工作表/数据表",
+        "parameters": [{"$ref": "#/components/parameters/DocumentId"}, {"$ref": "#/components/parameters/Version"}],
+        "responses": {
+          "200": {"description": "表格元数据列表", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TableList"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "410": {"$ref": "#/components/responses/Removed"}
+        }
+      }
+    },
+    "/tables/{table_id}": {
+      "get": {
+        "operationId": "getTable",
+        "summary": "表格元数据",
+        "parameters": [{"$ref": "#/components/parameters/TableId"}],
+        "responses": {
+          "200": {"description": "表格定义", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Table"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "410": {"$ref": "#/components/responses/Removed"}
+        }
+      }
+    },
+    "/tables/{table_id}/rows": {
+      "get": {
+        "operationId": "getTableRows",
+        "summary": "游标分页读取逻辑表格的行与单元格",
+        "parameters": [
+          {"$ref": "#/components/parameters/TableId"},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}},
+          {"$ref": "#/components/parameters/Cursor"},
+          {"name": "start", "in": "query", "schema": {"type": "integer", "minimum": 0}, "description": "可选：直接从指定逻辑行号开始取一页（与 cursor 互斥），用于从搜索定位直接跳到巨大表格的命中行附近。返回的 next_cursor 仍可继续顺序翻页。"}
+        ],
+        "responses": {
+          "200": {"description": "行数据、表头索引、合并范围与下一页游标", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RowPage"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "410": {"$ref": "#/components/responses/Removed"}
+        }
+      }
+    },
+    "/search": {
+      "get": {
+        "operationId": "search",
+        "summary": "全库中文/英文检索并返回可定位命中",
+        "parameters": [
+          {"name": "q", "in": "query", "required": true, "schema": {"type": "string"}, "description": "空白分隔多关键词为 AND；双引号表示短语"},
+          {"$ref": "#/components/parameters/Limit"},
+          {"$ref": "#/components/parameters/Cursor"},
+          {"name": "format", "in": "query", "schema": {"type": "string"}},
+          {"name": "status", "in": "query", "schema": {"type": "string", "enum": ["ready", "partial"]}},
+          {"name": "group_by", "in": "query", "schema": {"type": "string", "enum": ["document", "hit"], "default": "hit"}, "description": "阅读端必须用 document：一个文件返回一个组，组内为最多 per_document 条下级摘要，分页按文件组。hit 为逐条低层响应，供工具使用。"},
+          {"name": "per_document", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5}, "description": "group_by=document 时每个文件组最多返回多少条摘要；总命中数另由 match_count 给出。"}
+        ],
+        "responses": {
+          "200": {"description": "group_by=document 时返回按文件归集的 groups；否则返回逐条 items", "content": {"application/json": {"schema": {"oneOf": [{"$ref": "#/components/schemas/SearchGroupPage"}, {"$ref": "#/components/schemas/SearchPage"}]}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"}
+        }
+      }
+    },
+    "/assets/{asset_id}": {
+      "get": {
+        "operationId": "getAsset",
+        "summary": "读取文档引用的已登记图片资源",
+        "parameters": [{"name": "asset_id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^ast_[0-9a-f]{24}$"}}],
+        "responses": {
+          "200": {"description": "图片二进制", "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}, "image/jpeg": {"schema": {"type": "string", "format": "binary"}}, "image/gif": {"schema": {"type": "string", "format": "binary"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "TokenAuth": {"type": "apiKey", "in": "header", "name": "X-Token", "description": "也接受 Authorization: Bearer <token>。令牌来自 runtime.json，只允许当前用户读取，不放 URL。"}
+    },
+    "parameters": {
+      "DocumentId": {"name": "document_id", "in": "path", "required": true, "schema": {"type": "string"}},
+      "TableId": {"name": "table_id", "in": "path", "required": true, "schema": {"type": "string"}},
+      "Version": {"name": "version", "in": "query", "schema": {"type": "string"}, "description": "version_id；省略时取最新已发布版本。旧版本在保留期内仍可取。"},
+      "Limit": {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}},
+      "Cursor": {"name": "cursor", "in": "query", "schema": {"type": "string"}, "description": "上一页返回的不透明 next_cursor；不能自行构造或当作 offset 解析。"}
+    },
+    "responses": {
+      "BadRequest": {"description": "参数无效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "Unauthorized": {"description": "缺少或错误令牌", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "NotFound": {"description": "资源不存在或已归档", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "Removed": {"description": "资料已移除，旧地址也不能再访问", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+    },
+    "schemas": {
+      "Health": {
+        "type": "object", "required": ["ok", "status", "app_version", "api_version"],
+        "properties": {"ok": {"type": "boolean"}, "status": {"type": "string"}, "app_id": {"type": "string"}, "app_version": {"type": "string"}, "api_version": {"type": "string"}, "reading_spec": {"type": "string"}, "time": {"type": "string"}}
+      },
+      "Error": {
+        "type": "object", "required": ["error"],
+        "properties": {"error": {"type": "object", "required": ["code", "message", "request_id"], "properties": {"code": {"type": "string"}, "message": {"type": "string"}, "request_id": {"type": "string"}, "details": {}}}}
+      },
+      "Warning": {
+        "type": "object", "required": ["code", "message", "severity"],
+        "properties": {"code": {"type": "string"}, "message": {"type": "string"}, "severity": {"type": "string", "enum": ["completeness", "notice"]}, "scope": {"type": "object"}}
+      },
+      "Pagination": {
+        "type": "object", "required": ["total", "limit", "has_more"],
+        "properties": {"total": {"type": "integer"}, "limit": {"type": "integer"}, "has_more": {"type": "boolean"}, "next_cursor": {"type": "string", "nullable": true}}
+      },
+      "DocumentSummary": {
+        "type": "object", "required": ["document_id", "title", "format", "status", "version_id"],
+        "properties": {
+          "document_id": {"type": "string"}, "title": {"type": "string"}, "format": {"type": "string"}, "source_name": {"type": "string"},
+          "created_at": {"type": "string"}, "updated_at": {"type": "string"}, "status": {"type": "string", "enum": ["ready", "partial"]},
+          "version_id": {"type": "string"}, "warnings_count": {"type": "integer"}, "stats": {"type": "object"}
+        }
+      },
+      "DocumentPage": {
+        "allOf": [
+          {"$ref": "#/components/schemas/Pagination"},
+          {"type": "object", "properties": {"api_version": {"type": "string"}, "items": {"type": "array", "items": {"$ref": "#/components/schemas/DocumentSummary"}}}}
+        ]
+      },
+      "Version": {
+        "type": "object",
+        "properties": {
+          "version_id": {"type": "string"}, "document_id": {"type": "string"}, "content_sha256": {"type": "string"}, "source_format": {"type": "string"}, "actual_format": {"type": "string"}, "size": {"type": "integer"}, "original_name": {"type": "string"}, "status": {"type": "string"}, "warnings": {"type": "array", "items": {"$ref": "#/components/schemas/Warning"}}, "converter": {"type": "string"}, "created_at": {"type": "string"}, "completed_at": {"type": "string"}, "content_hash": {"type": "string"}, "stats": {"type": "object"}
+        }
+      },
+      "DocumentDetail": {
+        "type": "object",
+        "properties": {"document_id": {"type": "string"}, "title": {"type": "string"}, "format": {"type": "string"}, "source_name": {"type": "string"}, "created_at": {"type": "string"}, "updated_at": {"type": "string"}, "version_id": {"type": "string"}, "status": {"type": "string"}, "versions": {"type": "array", "items": {"$ref": "#/components/schemas/Version"}}}
+      },
+      "LinkTarget": {
+        "type": "object", "required": ["kind", "status"],
+        "description": "kind 可为 internal_anchor、external_url、local_document、local_asset、unresolved。status 为 resolved 或 unresolved。local_document 已解析时有 document_id、target_version_id、target_anchor；未解析时只有 reason，不含本机绝对路径。",
+        "properties": {"kind": {"type": "string"}, "status": {"type": "string"}, "anchor": {"type": "string"}, "href": {"type": "string"}, "scheme": {"type": "string"}, "reason": {"type": "string"}, "document_id": {"type": "string"}, "target_version_id": {"type": "string"}, "target_anchor": {"type": "string", "nullable": true}, "anchor_resolved": {"type": "boolean"}, "anchor_requested": {"type": "boolean"}}
+      },
+      "Inline": {
+        "type": "object", "required": ["type"],
+        "description": "text、link、image、footnote_ref。link 的 target 见 LinkTarget；image 给出 asset_id 或不可用 reason。",
+        "properties": {"type": {"type": "string"}, "text": {"type": "string"}, "marks": {"type": "array", "items": {"type": "string"}}, "children": {"type": "array", "items": {"$ref": "#/components/schemas/Inline"}}, "target": {"$ref": "#/components/schemas/LinkTarget"}, "asset_id": {"type": "string"}, "alt": {"type": "string"}, "status": {"type": "string"}, "reason": {"type": "string"}, "label": {"type": "string"}, "id": {"type": "string"}}
+      },
+      "Block": {
+        "type": "object", "required": ["id", "type", "anchor"],
+        "description": "类型包括 heading、paragraph、list_item、quote、callout、code、table_ref、separator、image。id 是版本内稳定块 ID。表格由 table_id 引用。",
+        "properties": {"id": {"type": "string"}, "type": {"type": "string"}, "anchor": {"type": "string"}, "level": {"type": "integer"}, "text": {"type": "string"}, "title": {"type": "string"}, "ordered": {"type": "boolean"}, "caption": {"type": "string"}, "table_id": {"type": "string"}, "language": {"type": "string"}, "inlines": {"type": "array", "items": {"$ref": "#/components/schemas/Inline"}}}
+      },
+      "OutlineNode": {
+        "type": "object", "required": ["title", "level", "anchor", "block_id", "children"],
+        "properties": {"title": {"type": "string"}, "level": {"type": "integer"}, "anchor": {"type": "string"}, "block_id": {"type": "string"}, "children": {"type": "array", "items": {"$ref": "#/components/schemas/OutlineNode"}}}
+      },
+      "Outline": {
+        "type": "object", "properties": {"document_id": {"type": "string"}, "version_id": {"type": "string"}, "content_hash": {"type": "string"}, "items": {"type": "array", "items": {"$ref": "#/components/schemas/OutlineNode"}}}
+      },
+      "Content": {
+        "type": "object",
+        "properties": {"api_version": {"type": "string"}, "document_id": {"type": "string"}, "version_id": {"type": "string"}, "content_contract": {"type": "string"}, "title": {"type": "string"}, "format": {"type": "string"}, "status": {"type": "string"}, "content_hash": {"type": "string"}, "warnings": {"type": "array", "items": {"$ref": "#/components/schemas/Warning"}}, "blocks": {"type": "array", "items": {"$ref": "#/components/schemas/Block"}}}
+      },
+      "Column": {
+        "type": "object", "properties": {"index": {"type": "integer"}, "letter": {"type": "string"}, "label": {"type": "string"}, "type": {"type": "string"}}
+      },
+      "TableCell": {
+        "type": "object", "required": ["type"], "description": "type 可为 string、number、date、boolean、error、formula、blank。number/date 的 value、raw 保留原始精度或序列值；display 仅展示。formula 为源公式文本，has_cached 表示是否有缓存结果；无缓存时值可为 null 且 display 标明未计算。",
+        "properties": {"type": {"type": "string"}, "value": {"nullable": true}, "raw": {"type": "string"}, "display": {"type": "string"}, "formula": {"type": "string"}, "has_cached": {"type": "boolean"}, "inferred_type": {"type": "string", "nullable": true}}
+      },
+      "Merge": {
+        "type": "object", "properties": {"index": {"type": "integer"}, "row_start": {"type": "integer"}, "row_end": {"type": "integer"}, "col_start": {"type": "integer"}, "col_end": {"type": "integer"}, "row_span": {"type": "integer"}, "col_span": {"type": "integer"}, "range_label": {"type": "string"}}
+      },
+      "Table": {
+        "type": "object",
+        "properties": {"table_id": {"type": "string"}, "document_id": {"type": "string"}, "version_id": {"type": "string"}, "name": {"type": "string"}, "kind": {"type": "string", "enum": ["sheet", "csv", "doc_table", "html_table", "source_md"]}, "caption": {"type": "string"}, "row_count": {"type": "integer"}, "col_count": {"type": "integer"}, "origin_row": {"type": "integer"}, "origin_col": {"type": "integer"}, "hidden": {"type": "boolean"}, "header_row_indices": {"type": "array", "items": {"type": "integer"}}, "columns": {"type": "array", "items": {"$ref": "#/components/schemas/Column"}}, "merges": {"type": "array", "items": {"$ref": "#/components/schemas/Merge"}}, "warnings": {"type": "array", "items": {"type": "string"}}, "anchor": {"type": "string"}, "parent_table_id": {"type": "string", "nullable": true}}
+      },
+      "TableList": {"type": "object", "properties": {"document_id": {"type": "string"}, "version_id": {"type": "string"}, "items": {"type": "array", "items": {"$ref": "#/components/schemas/Table"}}}},
+      "Row": {"type": "object", "properties": {"row_index": {"type": "integer", "description": "逻辑行序号，从 0 开始"}, "original_row": {"type": "integer", "description": "源文件的 1 起始行号；空行可能不占逻辑行，但原行号保留"}, "cells": {"type": "array", "items": {"$ref": "#/components/schemas/TableCell"}}}},
+      "RowPage": {
+        "allOf": [
+          {"$ref": "#/components/schemas/Pagination"},
+          {"type": "object", "properties": {"table_id": {"type": "string"}, "document_id": {"type": "string"}, "version_id": {"type": "string"}, "start": {"type": "integer"}, "items": {"type": "array", "items": {"$ref": "#/components/schemas/Row"}}, "headers": {"type": "array", "items": {"type": "integer"}}, "columns": {"type": "array", "items": {"$ref": "#/components/schemas/Column"}}, "merges": {"type": "array", "items": {"$ref": "#/components/schemas/Merge"}}}}
+        ]
+      },
+      "Locator": {
+        "type": "object", "required": ["kind"],
+        "description": "heading: anchor、block_id、heading_path；block: anchor、block_id、heading_path；table_row: table_id、table_name、row_index、original_row、hidden_sheet、anchor。",
+        "properties": {"kind": {"type": "string"}, "anchor": {"type": "string"}, "block_id": {"type": "string"}, "heading_path": {"type": "array", "items": {"type": "string"}}, "table_id": {"type": "string"}, "table_name": {"type": "string"}, "row_index": {"type": "integer"}, "original_row": {"type": "integer"}, "hidden_sheet": {"type": "boolean"}}
+      },
+      "SearchHit": {
+        "type": "object",
+        "properties": {"document_id": {"type": "string"}, "version_id": {"type": "string"}, "title": {"type": "string"}, "format": {"type": "string"}, "status": {"type": "string"}, "warnings_count": {"type": "integer"}, "updated_at": {"type": "string"}, "kind": {"type": "string", "enum": ["heading", "body", "table_header", "table_row"]}, "label": {"type": "string"}, "locator": {"$ref": "#/components/schemas/Locator"}, "snippet": {"type": "string"}, "matched_terms": {"type": "array", "items": {"type": "string"}}}
+      },
+      "SearchGroup": {
+        "type": "object",
+        "required": ["document_id", "version_id", "title", "filename", "format", "status", "match_count", "shown_match_count", "has_more_matches", "matches"],
+        "description": "一个文件一个组。filename 是原始文件名（来源名），title 是资料标题；阅读端以文件名作为父项，将 matches 作为缩进的下级摘要。",
+        "properties": {"document_id": {"type": "string"}, "version_id": {"type": "string"}, "title": {"type": "string"}, "filename": {"type": "string"}, "format": {"type": "string"}, "status": {"type": "string", "enum": ["ready", "partial"]}, "warnings_count": {"type": "integer"}, "updated_at": {"type": "string"}, "match_count": {"type": "integer", "description": "这个文件内的命中段总数"}, "shown_match_count": {"type": "integer"}, "has_more_matches": {"type": "boolean"}, "matches": {"type": "array", "items": {"type": "object", "properties": {"kind": {"type": "string"}, "label": {"type": "string"}, "locator": {"$ref": "#/components/schemas/Locator"}, "snippet": {"type": "string"}, "matched_terms": {"type": "array", "items": {"type": "string"}}}}}}
+      },
+      "SearchGroupPage": {
+        "allOf": [
+          {"$ref": "#/components/schemas/Pagination"},
+          {"type": "object", "properties": {"query": {"type": "string"}, "group_by": {"type": "string", "enum": ["document"]}, "per_document": {"type": "integer"}, "groups": {"type": "array", "items": {"$ref": "#/components/schemas/SearchGroup"}}}}
+        ]
+      },
+      "SearchPage": {
+        "allOf": [
+          {"$ref": "#/components/schemas/Pagination"},
+          {"type": "object", "properties": {"query": {"type": "string"}, "items": {"type": "array", "items": {"$ref": "#/components/schemas/SearchHit"}}}}
+        ]
+      }
+    }
+  }
+}

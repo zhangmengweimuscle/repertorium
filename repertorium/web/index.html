@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Repertorium 分析台</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/favicon.ico" alt="">
+      <div>
+        <div class="brand-name">Repertorium</div>
+        <div class="brand-sub">analysis console / local only</div>
+      </div>
+    </div>
+    <nav class="topnav" aria-label="主导航">
+      <button class="nav-btn active" data-page="overview"><span class="nav-idx">01</span>运行</button>
+      <button class="nav-btn" data-page="library"><span class="nav-idx">02</span>资料管理</button>
+      <button class="nav-btn" data-page="selftest"><span class="nav-idx">03</span>自检</button>
+      <button class="nav-btn" data-page="api"><span class="nav-idx">04</span>接口</button>
+    </nav>
+    <div class="top-status">
+      <span class="dot" id="service-dot"></span><span id="service-label">连接中…</span>
+      <span class="top-sep"></span><span id="version-tag"></span>
+      <span class="top-sep"></span><button id="service-exit-btn" class="top-exit" type="button">退出服务</button>
+    </div>
+  </header>
+
+  <div id="fatal-banner" class="fatal-banner hidden" role="alert"></div>
+
+  <!-- 01 / RUN -->
+  <main class="page page-run active" id="page-overview">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">01 / run incoming</div>
+        <h1>运行分析入库</h1>
+        <p class="lead">本机解析、建目录、建索引。阅读与检索由 Tabularium 的资料阅读模式负责。</p>
+      </div>
+      <button class="quiet-link link-btn" id="overview-check-chip" type="button">尚未自检</button>
+    </div>
+
+    <div class="ledger">
+      <div class="ledger-item">
+        <div class="ledger-label">可查询 <code>DOCUMENTS</code></div>
+        <div class="ledger-value"><span id="m-docs">—</span><small>份</small></div>
+      </div>
+      <div class="ledger-item">
+        <div class="ledger-label">部分可用 <code>PARTIAL</code></div>
+        <div class="ledger-value amber"><span id="m-partial">—</span><small>份</small></div>
+      </div>
+      <div class="ledger-item">
+        <div class="ledger-label">处理中 <code>ACTIVE</code></div>
+        <div class="ledger-value green"><span id="m-active">—</span><small>job</small></div>
+      </div>
+      <div class="ledger-item">
+        <div class="ledger-label">失败 <code>FAILED</code></div>
+        <div class="ledger-value red"><span id="m-failed">—</span><small>job</small></div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <section class="section">
+        <div class="section-head">
+          <div class="section-title"><span class="idx">01</span><h2>投入文件</h2></div>
+          <span class="section-meta">LIMIT 4 GB / FILE</span>
+        </div>
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="选择或拖放要入库的文件">
+          <div class="drop-plus">+</div>
+          <div>
+            <div class="drop-title">拖放文件到这里，或点击选择</div>
+            <div class="drop-sub">DOC · DOCX · WPS · XLS · XLSX · ET · CSV · HTML · TXT · MD</div>
+          </div>
+          <div class="drop-tail">[ BROWSE ]</div>
+          <input type="file" id="file-picker" multiple hidden accept=".doc,.docx,.wps,.xls,.xlsx,.et,.csv,.html,.htm,.txt,.md">
+        </div>
+        <div id="upload-list" class="uploads" aria-live="polite"></div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <div class="section-title"><span class="idx">02</span><h2>收件目录</h2></div>
+          <span class="section-meta">INBOX / SNAPSHOT</span>
+        </div>
+        <div class="inbox-path"><span class="prompt-mark">$</span><code id="inbox-path">—</code></div>
+        <p class="inbox-note">把一批文件复制到这里，再扫描。应用会复制到暂存区处理，不改写原文件；重复内容自动跳过。</p>
+        <div class="actions-row">
+          <button class="btn" id="scan-inbox-btn" type="button">扫描收件目录</button>
+          <span class="hint">scan --dedupe</span>
+          <span class="hint" id="scan-result"></span>
+        </div>
+        <div class="converter"><span class="dot"></span><span>本机转换器</span><span class="hint" id="converter-note">正在检查…</span></div>
+      </section>
+    </div>
+
+    <section class="section">
+      <div class="section-head">
+        <div class="section-title"><span class="idx">03</span><h2>处理队列</h2></div>
+        <span class="section-meta"><button id="refresh-jobs-btn" class="term-cmd-btn" type="button">[刷新]</button> AUTO-FOLLOW · 1.8s</span>
+      </div>
+      <div class="term">
+        <div class="term-top">
+          <div class="term-title">repertorium://queue <span>--all --limit 8</span></div>
+          <div class="term-right">
+            <button class="term-filter on" id="jobs-filter-all" data-jobs-filter="all" type="button">[ALL]</button>
+            <button class="term-filter" id="jobs-filter-active" data-jobs-filter="active" type="button">[ACTIVE 0]</button>
+            <button class="term-filter" id="jobs-filter-failed" data-jobs-filter="failed" type="button">[FAILED 0]</button>
+            <span>UTF-8 · LOCAL</span>
+          </div>
+        </div>
+        <div class="term-body">
+          <div class="term-cmd"><b>repertorium@local</b> <i>~ %</i> queue --follow</div>
+          <div id="jobs-body"></div>
+        </div>
+        <div class="term-foot">
+          <span>repertorium@local ~ % <span class="cursor"></span></span>
+          <span id="jobs-summary">0 shown · 0 indexed</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 02 / LIBRARY -->
+  <main class="page page-library" id="page-library">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">02 / document index</div>
+        <h1>资料管理</h1>
+        <p class="lead">管版本、重建、归档与移除。阅读在 Tabularium 的资料阅读模式中进行。</p>
+      </div>
+      <span class="quiet-link" id="library-summary">— records</span>
+    </div>
+    <div class="toolbar-line">
+      <div class="filters">
+        <span class="filter-label">FILTER</span>
+        <select id="library-format" class="flat-select" aria-label="按格式筛选"><option value="">ALL</option></select>
+        <button id="refresh-library-btn" class="filter-btn" type="button">REFRESH</button>
+      </div>
+      <span class="hint">sort: updated ↓</span>
+    </div>
+    <table class="flat-table">
+      <thead>
+        <tr><th>资料 / document</th><th>格式</th><th>状态</th><th>内容 / content</th><th>提示</th><th>更新时间</th><th>操作 / actions</th></tr>
+      </thead>
+      <tbody id="library-body"><tr><td colspan="7" class="empty">正在读取资料库…</td></tr></tbody>
+    </table>
+    <div class="table-foot"><span id="library-foot">—</span><span>归档：默认查询隐藏，可恢复　/　移除：旧接口地址失效</span></div>
+  </main>
+
+  <!-- 03 / SELF-TEST -->
+  <main class="page page-selftest" id="page-selftest">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">03 / local verification</div>
+        <h1>自检</h1>
+        <p class="lead">在目标机本地完成判断。报告留在这里给你看，不需要发到外部。</p>
+      </div>
+      <button class="btn ghost" id="run-selftest-btn" type="button">[ 运行自检 ]</button>
+    </div>
+    <div id="selftest-summary"></div>
+    <div id="selftest-checks" class="check-list"></div>
+    <div class="page-note">验收记录只写入本机数据目录；应用不会自动上传报告、日志或任何资料。</div>
+  </main>
+
+  <!-- 04 / API -->
+  <main class="page page-api" id="page-api">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">04 / local api</div>
+        <h1>给 Tabularium 的接口</h1>
+        <p class="lead">只读、仅本机回环、令牌保护。Tabularium 不需要读取本应用的数据库或生成文件。</p>
+      </div>
+    </div>
+    <div class="two-col api-cols">
+      <section class="section">
+        <div class="section-head">
+          <div class="section-title"><span class="idx">01</span><h2>运行信息</h2></div>
+          <span class="section-meta">RUNTIME DISCOVERY</span>
+        </div>
+        <dl class="kv">
+          <dt>接口根地址</dt><dd><code id="api-base">—</code></dd>
+          <dt>API 主版本</dt><dd id="api-ver">—</dd>
+          <dt>规范内容契约</dt><dd id="content-ver">—</dd>
+          <dt>阅读规范</dt><dd id="reading-ver">—</dd>
+          <dt>运行时发现文件</dt><dd><code id="runtime-file">—</code></dd>
+          <dt>数据目录</dt><dd><code id="data-dir">—</code></dd>
+        </dl>
+        <p class="inbox-note">令牌和端口写在发现文件中，只允许当前 Windows 用户读取。Tabularium 每次启动重新读取，不写死端口。</p>
+      </section>
+      <section class="section">
+        <div class="section-head">
+          <div class="section-title"><span class="idx">02</span><h2>接入顺序</h2></div>
+          <span class="section-meta">READ ONLY</span>
+        </div>
+        <ol class="steps">
+          <li><b>读发现文件</b>，取得 origin、端口和 <code>X-Token</code>。</li>
+          <li><code>GET /api/v1/documents</code> 翻目录，<code>GET /api/v1/search?q=…&amp;group_by=document</code> 取按文件归集的结果。</li>
+          <li>按命中位置打开对应的 <code>version_id</code>。</li>
+          <li><code>…/content</code> 取规范内容自行渲染，或 <code>…/markdown</code> 直接呈现参考阅读投影。</li>
+          <li>表格用 <code>…/tables/{table_id}/rows</code> 游标分页；跳大表可用 <code>start=</code>；图片走 <code>/api/v1/assets/{id}</code>。</li>
+        </ol>
+        <div class="endpoint-list">
+          <code>GET /api/v1/documents</code>
+          <code>GET /api/v1/documents/{id}/content</code>
+          <code>GET /api/v1/documents/{id}/markdown</code>
+          <code>GET /api/v1/documents/{id}/outline</code>
+          <code>GET /api/v1/search?q=…&amp;group_by=document</code>
+          <code>GET /api/v1/tables/{table_id}/rows</code>
+        </div>
+      </section>
+    </div>
+    <section class="section">
+      <div class="section-head">
+        <div class="section-title"><span class="idx">03</span><h2>阅读规范要点</h2></div>
+        <span class="section-meta">READING SPEC 1.0</span>
+      </div>
+      <div class="spec-list">
+        <div><b>先看状态</b><span>“部分可用”和有位置的警告必须出现在正文前，不能藏在页脚。</span></div>
+        <div><b>目录由真实标题生成</b><span>源文档自动目录不重复当正文，过期条目只提示、不制造章节。</span></div>
+        <div><b>表格不悄悄截断</b><span>续表重报表头；合并格只写左上锚点并标“合1”，表下给原始范围。</span></div>
+        <div><b>链接分类型</b><span>同文档跳转、资料内跨文档链接、外链、未解析本地链接分别处理，不暴露本机绝对路径。</span></div>
+        <div><b>定位到版本</b><span>从检索打开时保留命中版本，定位到标题、表或行；失败要说明。</span></div>
+        <div><b>安全降级</b><span>原始 HTML、脚本、远程图片不自动执行或加载；危险协议不可点击。</span></div>
+      </div>
+    </section>
+  </main>
+
+  <input type="file" id="replace-picker" hidden accept=".doc,.docx,.wps,.xls,.xlsx,.et,.csv,.html,.htm,.txt,.md">
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <div id="shutdown-screen" class="shutdown-screen hidden" role="alertdialog" aria-modal="true" aria-labelledby="shutdown-title">
+    <div class="shutdown-box">
+      <img src="/favicon.ico" alt="">
+      <div class="eyebrow">SERVICE STOPPED</div>
+      <h2 id="shutdown-title">Repertorium 已退出</h2>
+      <p>后台服务已经停止，可以关闭这个浏览器窗口。</p>
+      <p class="hint">资料库需要 Repertorium 运行时才能读取。下次使用请再次双击 Repertorium，或在 Tabularium 资料库中按需启动；端口和令牌可能变化。</p>
+      <div class="shutdown-actions">
+        <button class="btn" id="close-window-btn" type="button">关闭窗口</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

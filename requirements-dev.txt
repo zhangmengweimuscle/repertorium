@@ -1,0 +1,3 @@
+# Runtime is Python standard library only.
+# This file is only for building the portable Windows executable.
+pyinstaller==6.11.1
