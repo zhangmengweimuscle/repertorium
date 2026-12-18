@@ -63,6 +63,8 @@ def main() -> int:
         data_dir = base / "instance-a"
         manual_cwd = base / "manual-cwd"
         manual_cwd.mkdir()
+        manual_default_root = (pathlib.Path(EXE).resolve().parent if EXE else manual_cwd) / "repertorium-data"
+        manual_default_existed = manual_default_root.exists()
         port = free_port()
         p1 = subprocess.Popen(
             launch_args("--data-dir", str(data_dir), "--port", str(port), "--no-browser"),
@@ -81,7 +83,9 @@ def main() -> int:
                 cwd=manual_cwd, env=env, timeout=20, capture_output=True, text=True,
             )
             assert p2.returncode == 0, "plain manual launch failed: %s" % (p2.stderr or p2.stdout)[-500:]
-            assert not (manual_cwd / "repertorium-data" / "runtime.json").exists(), \
+            assert manual_default_root.exists() == manual_default_existed, \
+                "plain manual launch created a default repertorium-data directory while reusing an instance"
+            assert not (manual_default_root / "runtime.json").exists(), \
                 "plain manual launch created a second instance/runtime"
             with urllib.request.urlopen("http://127.0.0.1:%s/api/v1/health" % rt["port"], timeout=2) as r:
                 assert r.status == 200

@@ -107,6 +107,7 @@ Repertorium.exe --quit --data-dir D:\repertorium-data
 - 同一个数据目录再次启动，只会打开已运行实例的页面，不会新建端口。
 - **不带 `--data-dir` 的手工启动（双击 EXE）会复用当前用户已注册的任一健康实例**，包括 Tabularium 用自定义 `--data-dir` 自动拉起的样例实例；不会按程序旁的默认目录再起一个进程。
 - 实例启动时在 `%LOCALAPPDATA%\Repertorium\instances.json` 只登记 `runtime.json` 的路径（不存令牌）；退出时注销，失效登记会在下次启动时清理。
+- 复用预检发生在创建默认数据目录之前：复用时不会在 EXE 旁留下空的 `repertorium-data`。
 - 只有显式使用**不同的** `--data-dir` 才会启动独立资料库实例（用于隔离测试/多库）。正常使用不要给第二个不同的数据目录。
 - 实测：Tabularium 配置的样例实例以 `--data-dir repertorium-sample-data` 启动后，再执行无参数 `Repertorium.exe --no-browser`，约 1 秒返回 0；复用同一 PID/端口/令牌，进程列表仍只在一处监听 `127.0.0.1:7790`。
 

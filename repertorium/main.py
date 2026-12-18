@@ -248,12 +248,11 @@ def main(argv: list[str] | None = None) -> int:
         print("%s %s (%s)" % (APP_ID, VERSION, RELEASE))
         return 0
     data_root = default_data_root(args.data_dir)
-    paths = DataPaths(data_root)
-    setup_logging(paths)
     windows_polish()
-    # Runtime descriptor and token are readable only by the current Windows user.
-    restrict_acl(paths.root, directory=True)
-    old = read_json(paths.runtime_file, {}) if paths.runtime_file.is_file() else {}
+    # Preflight without creating the default data dir: reusing an instance (or
+    # quitting one) must not leave an empty repertorium-data folder behind.
+    runtime_file = Path(data_root) / "runtime.json"
+    old = read_json(runtime_file, {}) if runtime_file.is_file() else {}
     if old and isinstance(old, dict) and old.get("port"):
         if health_probe(int(old["port"])):
             if args.quit:
@@ -262,27 +261,33 @@ def main(argv: list[str] | None = None) -> int:
             if not args.no_browser and not args.selftest:
                 url = "http://127.0.0.1:%s/#t=%s" % (old["port"], quote(str(old.get("token") or ""), safe=""))
                 open_window(url)
-            LOG.info("Repertorium already running on port %s", old["port"])
             return 0
         try:
-            paths.runtime_file.unlink()
+            runtime_file.unlink()
         except OSError:
             pass
     if args.quit:
         return 0
     if args.selftest:
+        paths = DataPaths(data_root)
+        setup_logging(paths)
+        restrict_acl(paths.root, directory=True)
         return _print_selftest(paths)
     if not args.data_dir:
         # Double-clicking Repertorium.exe (no explicit data dir) should reuse
         # whichever instance is already serving the user, including one that
         # Tabularium auto-started with a custom --data-dir.
-        other = find_registered_instance(str(paths.runtime_file))
+        other = find_registered_instance(str(runtime_file))
         if other:
             if not args.no_browser:
                 url = "http://127.0.0.1:%s/#t=%s" % (other.get("port"), quote(str(other.get("token") or ""), safe=""))
                 open_window(url)
-            LOG.info("Repertorium already running on port %s (reused registered instance)", other.get("port"))
             return 0
+
+    paths = DataPaths(data_root)
+    setup_logging(paths)
+    # Runtime descriptor and token are readable only by the current Windows user.
+    restrict_acl(paths.root, directory=True)
 
     from .server import AppContext, Handler, IngestHTTPServer
     token = secrets.token_urlsafe(32)
