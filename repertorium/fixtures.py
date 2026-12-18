@@ -236,6 +236,46 @@ def make_html_fixture() -> bytes:
     return html_text.encode("utf-8")
 
 
+def make_mhtml_fixture() -> bytes:
+    """A self-contained saved web page with QP HTML plus base64 cid/URL images."""
+    from email import charset as email_charset
+    from email.mime.image import MIMEImage
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+
+    html_text = """<!doctype html>
+<html><head><meta charset="utf-8"><title>MHTML 网页归档样例</title></head>
+<body>
+<h1>归档的网页章节</h1>
+<p>这是一份 <strong>MHTML 单文件网页</strong>，正文归档标记：<em>云杉归档标记</em>。</p>
+<p>跳转到 <a href="#sec-note">归档表格</a>，或查看 <a href="https://example.invalid/reference">参考页面</a>。</p>
+<img src="cid:chart@example.invalid" alt="内嵌图表">
+<img src="https://example.invalid/archive/assets/photo.png" alt="地址匹配图片">
+<h2 id="sec-note">归档表格</h2>
+<table><caption>归档报表</caption><thead><tr><th rowspan="2">科目</th><th colspan="2">金额</th></tr><tr><th>一季度</th><th>二季度</th></tr></thead>
+<tbody><tr><td>服务</td><td>100</td><td>200</td></tr><tr><td>维护</td><td>30</td><td>40</td></tr></tbody></table>
+<p>页面与图片均存放在同一个 MHTML 文件里。</p>
+</body></html>"""
+    root = MIMEMultipart("related", boundary="----=_RepertoriumMHTMLFixture")
+    root["MIME-Version"] = "1.0"
+    root["Content-Location"] = "https://example.invalid/archive/report.html"
+    cs = email_charset.Charset("utf-8")
+    cs.body_encoding = email_charset.QP
+    html_part = MIMEText(html_text, "html", cs)
+    html_part["Content-Location"] = "https://example.invalid/archive/report.html"
+    html_part["Content-ID"] = "<main@example.invalid>"
+    root.attach(html_part)
+    for cid, location in (
+        ("<chart@example.invalid>", "https://example.invalid/archive/assets/chart.png"),
+        ("<photo@example.invalid>", "https://example.invalid/archive/assets/photo.png"),
+    ):
+        image = MIMEImage(PNG_1X1, _subtype="png")
+        image.add_header("Content-ID", cid)
+        image.add_header("Content-Location", location)
+        root.attach(image)
+    return root.as_bytes()
+
+
 def make_appendix_html() -> bytes:
     return """<!doctype html><html><head><meta charset="utf-8"><title>附录</title></head>
 <body><h1 id="sec-appendix">附录</h1><p>这是被本地文档链接指向的附录内容。</p></body></html>""".encode("utf-8")

@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Repertorium 分析台只读查询接口",
-    "version": "1.1.0",
-    "description": "本接口只在本机回环地址提供，Tabularium 通过运行时发现文件取得端口与令牌。所有资源接口只读。阅读端搜索使用 group_by=document 得到按文件名归集的组；参考 Markdown 的资料内链接协议为 repertorium://，消费方应转换为应用内跳转。阅读规范见 Repertorium 需求文档第 4.4 节。"
+    "version": "1.2.0",
+    "description": "本接口只在本机回环地址提供，Tabularium 通过运行时发现文件取得端口与令牌。所有资源接口只读。阅读端搜索使用 group_by=document 得到按文件名归集的组；参考 Markdown 的资料内链接协议为 repertorium://，消费方应转换为应用内跳转。v1.2 支持 .mht/.mhtml 单文件网页归档（HTML 正文与内嵌栅格图片均作为本地资源处理）。"
   },
   "servers": [
     {
@@ -31,7 +31,7 @@
         "parameters": [
           {"$ref": "#/components/parameters/Limit"},
           {"$ref": "#/components/parameters/Cursor"},
-          {"name": "format", "in": "query", "schema": {"type": "string"}, "description": "按来源格式筛选，例如 docx、xlsx、html"},
+          {"name": "format", "in": "query", "schema": {"type": "string"}, "description": "按来源格式筛选，例如 docx、xlsx、html、mhtml"},
           {"name": "status", "in": "query", "schema": {"type": "string", "enum": ["ready", "partial"]}}
         ],
         "responses": {

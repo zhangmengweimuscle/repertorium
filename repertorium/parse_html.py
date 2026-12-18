@@ -8,7 +8,7 @@ import re
 from html.parser import HTMLParser as _StdHTMLParser
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 from .parser_common import (
     ParseContext, ParseError, finalize_document, inline_text, make_table, text_cell,
@@ -20,6 +20,7 @@ RASTER_MIME = {
     ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
     ".bmp": "image/bmp", ".webp": "image/webp",
 }
+SUPPORTED_IMAGE_MIME = set(RASTER_MIME.values())
 VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
 SKIP_TAGS = {"script", "style", "noscript", "template", "head", "title", "meta", "link", "base"}
 BLOCK_TAGS = {
@@ -130,11 +131,18 @@ def _cell_text(node: Node) -> str:
 
 
 class HtmlDocParser:
-    def __init__(self, data: bytes, ctx: ParseContext, *, original_title: str, source_format: str):
+    def __init__(self, data: bytes, ctx: ParseContext, *, original_title: str, source_format: str,
+                 charset_hint: str = "", embedded_resources: dict[str, dict[str, Any]] | None = None,
+                 base_url: str = ""):
         self.data = data
         self.ctx = ctx
         self.original_title = original_title
         self.source_format = source_format
+        self.charset_hint = charset_hint.lower().strip()
+        # MHTML resources keyed by normalized Content-ID (with/without cid:) and
+        # Content-Location/URL/path variants. Values are {"mime": str, "data": bytes}.
+        self.embedded_resources = embedded_resources or {}
+        self.base_url = base_url or ""
         self.blocks: list[dict[str, Any]] = []
         self.tables: list[dict[str, Any]] = []
         self.assets: list[dict[str, Any]] = []
@@ -147,7 +155,7 @@ class HtmlDocParser:
     def parse(self) -> dict[str, Any]:
         head = self.data[:8192].decode("ascii", "ignore")
         m = re.search(r"charset\s*=\s*[\"']?([A-Za-z0-9_\-]+)", head, re.I)
-        prefer = m.group(1).lower() if m else ""
+        prefer = m.group(1).lower() if m else self.charset_hint
         enc_warnings: list[str] = []
         if not self.data.startswith((b"\xef\xbb\xbf", b"\xff\xfe", b"\xfe\xff")):
             try:
@@ -232,12 +240,60 @@ class HtmlDocParser:
             self.assets.append(asset)
         return {"type": "image", "asset_id": asset["id"], "alt": alt or "图片", "status": "resolved"}
 
+    def _embedded_resource(self, src: str) -> dict[str, Any] | None:
+        if not self.embedded_resources:
+            return None
+        low = src.strip().lower()
+        raw = unquote(low)
+        candidates = [low, raw]
+        if low.startswith("cid:"):
+            cid = raw[4:].strip().strip("<>")
+            candidates += ["cid:" + cid, cid, "<" + cid + ">"]
+        else:
+            joined = ""
+            if self.base_url:
+                try:
+                    joined = urljoin(self.base_url, src).split("#", 1)[0].strip().lower()
+                except ValueError:
+                    joined = ""
+                if joined:
+                    candidates += [joined, unquote(joined)]
+                    path = urlsplit(joined).path.lower()
+                    candidates += [path, path.lstrip("/"), unquote(path), unquote(path).lstrip("/")]
+            try:
+                path = urlsplit(raw).path.lower()
+                candidates += [path, path.lstrip("/")]
+            except ValueError:
+                pass
+        for key in candidates:
+            resource = self.embedded_resources.get(key)
+            if resource is not None:
+                return resource
+        return None
+
     def _html_image(self, node: Node) -> dict[str, Any] | None:
         alt = (node.attrs.get("alt") or "").strip()
         src = (node.attrs.get("src") or "").strip()
         if not src:
             return None
         low = src.lower()
+        embedded = self._embedded_resource(src)
+        if embedded is not None:
+            mime = str(embedded.get("mime") or "").lower()
+            raw = embedded.get("data") or b""
+            if mime not in SUPPORTED_IMAGE_MIME or not isinstance(raw, (bytes, bytearray)):
+                self.warnings.append(warning(
+                    "image_not_converted", "归档网页中的嵌入图片类型不受支持或格式不安全，未转换",
+                    scope={"alt": alt}, completeness=True,
+                ))
+                return {"type": "image", "alt": alt, "status": "unavailable", "reason": "不支持的图片数据"}
+            return self._asset_from_bytes(bytes(raw), mime, alt)
+        if low.startswith("cid:"):
+            self.warnings.append(warning(
+                "embedded_image_missing", "网页引用的内嵌图片未找到，未转换",
+                scope={"alt": alt}, completeness=True,
+            ))
+            return {"type": "image", "alt": alt or "内嵌图片", "status": "unavailable", "reason": "内嵌图片缺失"}
         if low.startswith("data:image/"):
             m = re.match(r"^data:(image/(?:png|jpeg|jpg|gif|webp|bmp));base64,(.*)$", src, re.I | re.S)
             if not m:
@@ -544,5 +600,10 @@ class HtmlDocParser:
         self.blocks.append(block)
 
 
-def parse_html(data: bytes, ctx: ParseContext, *, original_title: str, source_format: str = "html") -> dict[str, Any]:
-    return HtmlDocParser(data, ctx, original_title=original_title, source_format=source_format).parse()
+def parse_html(data: bytes, ctx: ParseContext, *, original_title: str, source_format: str = "html",
+               charset_hint: str = "", embedded_resources: dict[str, dict[str, Any]] | None = None,
+               base_url: str = "") -> dict[str, Any]:
+    return HtmlDocParser(
+        data, ctx, original_title=original_title, source_format=source_format,
+        charset_hint=charset_hint, embedded_resources=embedded_resources, base_url=base_url,
+    ).parse()

@@ -17,7 +17,7 @@ from urllib.parse import quote
 
 from .fixtures import (
     make_appendix_html, make_appendix_v2_html, make_csv_fixture, make_docx_fixture,
-    make_html_fixture, make_md_fixture, make_xlsx_fixture,
+    make_html_fixture, make_md_fixture, make_mhtml_fixture, make_xlsx_fixture,
 )
 from .paths import APP_ID, API_VERSION, DataPaths, READING_SPEC, SIZE_LIMIT, VERSION, now_iso, resource_path
 from .util import atomic_write_json, read_json
@@ -440,18 +440,38 @@ def run_selftest(prod_paths: DataPaths) -> dict[str, Any]:
             assert "〔合" in hm and "合并单元格说明" in hm, "HTML 合并表未按 Markdown 规范给标记/说明"
             hits = client.get("/api/v1/search?q=" + quote("SECRET_SCRIPT_MARKER"))
             assert hits["total"] == 0, "脚本文本不应进入检索"
+            jm = import_bytes("report.mhtml", make_mhtml_fixture(), "batch/report.mhtml")
+            assert jm.get("status") in ("completed", "partial"), "完整内嵌资源的 MHTML 处理失败：%s（%s）" % (
+                jm.get("status"), jm.get("message"))
+            mhtml_id = jm["result"]["document_id"]
+            mdetail = client.get("/api/v1/documents/" + mhtml_id)
+            assert mdetail.get("status") == "ready", "完整内嵌资源的 MHTML 应为 ready，实际 %s" % mdetail.get("status")
+            mcontent = client.get("/api/v1/documents/%s/content" % mhtml_id)
+            mjson = json.dumps(mcontent, ensure_ascii=False)
+            assert "归档的网页章节" in mjson and "云杉归档标记" in mjson, "MHTML 的 HTML 正文未进入规范内容"
+            mimgs = [i for b in mcontent["blocks"] for i in (b.get("inlines") or [])
+                     if isinstance(i, dict) and i.get("type") == "image"]
+            assert len(mimgs) == 2 and all(i.get("status") == "resolved" for i in mimgs), \
+                "MHTML 的 cid:/Content-Location 内嵌图片未全部解析：%r" % mimgs
+            for image in mimgs:
+                astatus, araw, _ = client.raw("GET", "/api/v1/assets/" + image["asset_id"])
+                assert astatus == 200 and araw.startswith(b"\x89PNG"), "MHTML 内嵌图片资源无法取回"
+            mtbls = client.get("/api/v1/documents/%s/tables" % mhtml_id)["items"]
+            assert mtbls and mtbls[0]["merges"], "MHTML 的 HTML 表格/合并范围未保留"
+            mhits = client.get("/api/v1/search?q=" + quote("云杉归档标记"))
+            assert mhits["total"] == 1, "MHTML 正文未建立可检索索引"
             checks.append(_check(
-                "T05", "HTML 安全、表格合并与“部分可用”提示", "pass",
-                "脚本未执行/未进入正文和检索；远程图片未抓取；危险链接降级；合并表和警告正确。",
-                "静态内容与表格可读，脚本和远程资源不生效；警告前置且状态为部分可用。",
-                "状态 partial；javascript 链接不可点击；HTML 表头合并已保留。",
+                "T05", "HTML/MHTML 安全、内嵌资源与合并表", "pass",
+                "HTML 脚本未执行/未进入正文和检索，远程图片未抓取、危险链接降级；MHTML 正文与 cid:/Content-Location 内嵌图片均可读取，合并表与警告正确。",
+                "HTML 静态内容与表格可读，脚本和远程资源不生效；完整 MHTML 为 ready，内嵌图片可经资源接口取回。",
+                "HTML 为 partial 且 javascript 链接不可点击；MHTML 为 ready，2 张内嵌图片均解析并可取回；表头合并已保留。",
             ))
         except Exception as exc:
             checks.append(_check(
-                "T05", "HTML 安全、表格合并与“部分可用”提示", "fail",
-                "HTML 安全检查或表格转换未通过。", "脚本不得进入正文；不完整内容应标为部分可用。",
-                str(exc)[:500], "HTML 资料可能缺内容或存在不安全显示。",
-                "先不要投入含脚本的 HTML；查看详情后交运维检查。", [traceback.format_exc()[-1500:]],
+                "T05", "HTML/MHTML 安全、内嵌资源与合并表", "fail",
+                "HTML/MHTML 安全检查、内嵌图片或表格转换未通过。", "脚本不得进入正文；不完整内容应标为部分可用；MHTML 内嵌图片应可读取。",
+                str(exc)[:500], "HTML/MHTML 资料可能缺内容或存在不安全显示。",
+                "先不要投入含脚本的网页；查看详情后交运维检查。", [traceback.format_exc()[-1500:]],
             ))
 
         # T06 Markdown reading profile + search ------------------------------

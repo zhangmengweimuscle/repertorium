@@ -34,6 +34,7 @@ Repertorium（拉丁语：索引、目录、汇编）是一个面向 Windows 的
 | 类型 | 格式 | 处理方式 |
 |---|---|---|
 | 现代文字 | `.docx` `.md` `.txt` `.html` / `.htm` | 原生解析；中文按实际文字子串检索 |
+| 网页归档 | `.mht` / `.mhtml` | 解析 MIME `multipart/related` 的 HTML 主文档、quoted-printable/base64、MIME 字符集，以及 `cid:`/`Content-Location` 内嵌栅格图片 |
 | 现代表格 | `.xlsx` `.csv` | 保留工作表、隐藏表、合并范围、机器值与显示值 |
 | 旧格式文字 | `.doc` `.wps` | 调用目标机已有的 WPS/Office 本地转换为 DOCX 后解析 |
 | 旧格式表格 | `.xls` `.et` | 调用目标机已有的 WPS/Office 本地转换为 XLSX 后解析 |
@@ -45,6 +46,7 @@ Repertorium（拉丁语：索引、目录、汇编）是一个面向 Windows 的
 - **真实结构**：识别真实标题树与源目录提示，保留原生表格、合并单元格、嵌套表、列表、图片、脚注和带类型的链接。
 - **表格保真**：日期、前导零、数字精度、百分比、公式原文与缓存状态、隐藏工作表、合并跨度分别保存；不会把显示值当成可计算数字。
 - **安全解析 HTML**：脚本不执行、不进正文与检索；远程图片不抓取；`javascript:` 等危险链接降级；整份资料仍可用时标 `partial` 并显示全部警告。
+- **MHTML 单文件网页（0.2.3）**：保存下来的报销/内网网页无需联网解析；HTML 标题、正文、表格和内嵌图片进入同一套规范内容、索引与资产 API。缺失 `cid:` 图片或不支持的 SVG 等会标 `partial` 并给完整性警告；只含附件、没有 HTML 主文档时明确失败（`mhtml_no_html`）。
 - **按文件归组的搜索**：`group_by=document` 让一个文件成为一个父项，组内给出总命中数、可分页摘要和位置（标题路径 / 锚点 / 表格 / 行）。适合 Tabularium 这类“文件标题下的缩进摘要”阅读界面。
 - **确定性定位**：规范内容有稳定块 ID、锚点和表格行坐标；大表行 API 支持 `cursor` 连续翻页，也支持 `start=<行号>` 直接跳到命中附近。
 - **版本与生命周期**：同一来源的新版本保留旧版，资料内链接跟随目标最新版；支持从原始件重建、归档/恢复、移除；移除后旧地址返回 404/410。
@@ -64,10 +66,10 @@ Repertorium（拉丁语：索引、目录、汇编）是一个面向 Windows 的
 
 ### 便携版（推荐）
 
-从 [Releases](https://github.com/zhangmengweimuscle/repertorium/releases/latest) 下载 `Repertorium-0.2.2-win64.zip`，解压后双击：
+从 [Releases](https://github.com/zhangmengweimuscle/repertorium/releases/latest) 下载 `Repertorium-0.2.3-win64.zip`，解压后双击：
 
 ```text
-Repertorium-0.2.2\Repertorium.exe
+Repertorium-0.2.3\Repertorium.exe
 ```
 
 启动后会用系统浏览器打开管理台，只监听本机回环地址。默认数据目录是程序旁的 `repertorium-data/`；首次运行会自动创建。
@@ -99,6 +101,14 @@ Repertorium.exe --quit --data-dir D:\repertorium-data
 所有运行数据都在所选数据目录内：`ingest.db`（含规范内容、索引和版本）、`originals/`、`assets/`、`inbox/`、`cache/`、`staging/`、`logs/`、`selftest/`。目录可以整体备份或移动，不会修改你的原始资料。
 
 程序就绪后会原子写入 `runtime.json`，包含实际 `origin`、`api_base`、`version`、`pid` 和本次启动的随机访问令牌。**端口与令牌可能每次启动变化**，外部接入应读取发现文件，而不是写死。
+
+### 单实例：再次手工点击不会另开端口（0.2.3）
+
+- 同一个数据目录再次启动，只会打开已运行实例的页面，不会新建端口。
+- **不带 `--data-dir` 的手工启动（双击 EXE）会复用当前用户已注册的任一健康实例**，包括 Tabularium 用自定义 `--data-dir` 自动拉起的样例实例；不会按程序旁的默认目录再起一个进程。
+- 实例启动时在 `%LOCALAPPDATA%\Repertorium\instances.json` 只登记 `runtime.json` 的路径（不存令牌）；退出时注销，失效登记会在下次启动时清理。
+- 只有显式使用**不同的** `--data-dir` 才会启动独立资料库实例（用于隔离测试/多库）。正常使用不要给第二个不同的数据目录。
+- 实测：Tabularium 配置的样例实例以 `--data-dir repertorium-sample-data` 启动后，再执行无参数 `Repertorium.exe --no-browser`，约 1 秒返回 0；复用同一 PID/端口/令牌，进程列表仍只在一处监听 `127.0.0.1:7790`。
 
 ## 怎么退出
 
@@ -177,7 +187,7 @@ repertorium/
   docs/openapi.json             只读 API 契约
 tools/                          打包与图标生成
 tests/                          自检回归、大表、样例与真实浏览器 UI 测试
-sample-corpus/                  11 份可直接入库的合成样例
+sample-corpus/                  12 份可直接入库的合成样例（含 MHTML 网页归档）
 docs/                           使用说明与截图
 ```
 
@@ -208,13 +218,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_repertorium.ps1
 
 **回归资产**
 
-- `python -X utf8 -m repertorium --selftest --data-dir <隔离目录>`：9 项本地自检（旧格式、原生表、公式/隐藏表、HTML 安全、分组搜索、API 鉴权与分页、版本生命周期等）。
+- `python -X utf8 -m repertorium --selftest --data-dir <隔离目录>`：9 项本地自检（旧格式、原生表、公式/隐藏表、HTML/MHTML 安全与内嵌图片、分组搜索、API 鉴权与分页、版本生命周期等）。
 - `tests/large_check.py`：生成 100,051 行 × 4 列的大表并验证入库、翻页、搜索与 `start` 定位。
-- `tests/make_sample_corpus.py`：从内置夹具生成 `sample-corpus/` 的 11 份业务化样例。
+- `tests/mhtml_check.py`：MHTML 专项回归——真实 Chrome `Page.captureSnapshot` 输出、GB18030 MIME 字符集、缺失 `cid:`、SVG 安全降级、无 HTML 失败。
+- `tests/single_instance_check.py`：验证自定义数据目录实例启动后，手工无参数启动复用同一运行时；可用 `REPERTORIUM_EXE=<便携 EXE>` 对打包产物运行。
+- `tests/make_sample_corpus.py`：从内置夹具生成 `sample-corpus/` 的 12 份业务化样例（含 `报销网页归档样例.mhtml`）。
 - `tests/archive_sample_data.py`：通过正式 `POST /api/admin/inbox/scan` 归档样例并核对分组检索。
 - `tests/ui_smoke.mjs` / `tests/ui_exit_smoke.mjs`：用 Node.js 22+ 和 Chrome CDP 跑真实界面、上传、队列、自检、接口页与退出按钮。测试前启动隔离实例并把 `CDP_URL`、`REPERTORIUM_UI_DATA`、`REPERTORIUM_UI_OUT` 指过去。
 
-最近一次 Windows 10 x64 验收：最终 0.2.2 EXE 自检 **9 通过 / 0 失败 / 0 阻塞**，真实无头 Chrome 界面回归 **0 错误**；退出按钮实测后后台健康检查不再可用、运行时文件被清理。完整说明见 [`docs/usage.md`](docs/usage.md)。
+最近一次 Windows 10 x64 验收：最终 0.2.3 EXE 自检 **9 通过 / 0 失败 / 0 阻塞**，真实无头 Chrome 界面回归 **0 错误**（含真实 Chrome MHTML 上传/入库）；单实例复用实测不新增监听端口；退出按钮实测后后台健康检查不再可用、运行时文件被清理。完整说明见 [`docs/usage.md`](docs/usage.md)。
 
 ## 隐私与安全
 
@@ -222,6 +234,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_repertorium.ps1
 - 数据目录和 `runtime.json` 默认仅当前 Windows 用户可读写。**不要把 `runtime.json`、`repertorium-data/` 或日志提交到 Git**；本仓库的 `.gitignore` 已忽略这些本地运行产物。
 - 所有管理操作需要本机启动时生成的随机令牌；只读 API 除 `/api/v1/health` 外均需要令牌。
 - HTML 解析不执行脚本、不加载远程图片；文档中危险链接只降级为文字，不自动打开。
+- MHTML 只解析已随文件保存的正文与内嵌栅格图片；不执行脚本、不加载远程资源，SVG 等不支持的内嵌图只降级为带警告的占位。
 - 自检报告与诊断预览只保存在本机，不自动上传。
 
 ## 已知边界
@@ -229,6 +242,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_repertorium.ps1
 - 不还原 Office 的精确版式（字体、颜色、页边距、分页、页眉页脚布局）；图表不还原数据，批注只报告。
 - 不重算公式；无缓存公式显示原文并标“未计算”；共享公式从属格仅保留共享标记与缓存状态。
 - Markdown 源文件里的图片不随文件导入，保留替代文字并标 `partial`；扫描 PDF/OCR、PPT/DPS、宏执行不在范围。
+- MHTML 不还原原网页 CSS 布局/交互，也不执行脚本；仅提取结构化正文、表格与支持的内嵌栅格图。页面由脚本动态生成的部分可能缺失并标 `partial`。
 - 阅读端的常驻索引/目录、按文件缩进搜索、阅读现场持久化、`Ctrl+F` 本文档查找等由 Tabularium 实现；本仓库只提供分析入库和接口。
 - 只读本机回环，不适用于跨主机共享、多用户权限或磁盘加密场景。
 

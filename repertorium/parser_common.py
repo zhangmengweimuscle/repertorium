@@ -11,7 +11,7 @@ from .util import column_letter, compact_json, html_escape_text, normalize_searc
 
 
 DOCUMENT_EXTENSIONS = {
-    ".doc", ".docx", ".wps", ".xls", ".xlsx", ".et", ".csv", ".html", ".htm",
+    ".doc", ".docx", ".wps", ".xls", ".xlsx", ".et", ".csv", ".html", ".htm", ".mht", ".mhtml",
     ".txt", ".md",
 }
 

@@ -1,6 +1,6 @@
 # Repertorium 分析台 使用与接入说明
 
-版本：0.2.2  
+版本：0.2.3  
 目标环境：Windows 10/11 x64、Chrome/Edge、离线内网；旧格式转换使用目标机已有的 WPS/Office。
 
 > **Repertorium** 取拉丁语“索引、目录、汇编”之意，与 **Tabularium**（档案台）同属一个命名家族。深棕圆角底、米白纸页与橙色点睛的图标也沿用 Tabularium 的视觉语言：三条索引条目加一枚发现/检索的透镜（reperire，找到）。
@@ -13,6 +13,7 @@
 - 可选参数：`--port 7790` 指定首选端口（被占自动向后找），`--data-dir D:\path` 指定数据目录，`--no-browser` 不自动开窗，`--quit` 退出已运行实例，`--selftest` 只运行自检后退出。
 - 状态都在数据目录下：`ingest.db`（含索引）、`originals/`、`assets/`、`inbox/`、`cache/`、`staging/`、`logs/`、`selftest/`。`runtime.json` 写出实际端口、API 地址、版本和访问令牌；重启后端口/令牌可变，接入方需重新读取。
 - 只监听 `127.0.0.1`，不要求联网。数据目录和令牌文件默认只允许当前 Windows 用户访问。旧版本的 `INGESTARIUM_DATA_DIR` 环境变量仍可作为兼容别名读取。
+- **单实例与手工启动复用（0.2.3）**：同一数据目录重复启动会打开已运行实例的页面，不开新端口。**不带 `--data-dir` 的手工启动（例如双击 `Repertorium.exe`）会优先复用当前用户已注册的任一健康实例**，包括 Tabularium 用自定义 `--data-dir` 自动拉起的实例；不会为默认目录另起进程。注册表只保存 `runtime.json` 的路径（`%LOCALAPPDATA%\Repertorium\instances.json`），不保存令牌。只有显式使用**不同的** `--data-dir` 才会建立独立资料库实例（供隔离测试或多库；普通使用不要这样做）。
 
 ### 如何退出 Repertorium
 
@@ -25,7 +26,7 @@
 
 管理台采用扁平账簿式布局（细线/留白代替卡片与阴影，等宽编号与操作），只有四个工作页，够用为先，不承担阅读器：
 
-1. **运行**：收件/拖放上传；**处理队列为深色终端风格**——命令行、等宽任务日志、`OK/WARN/RUN/FAIL/QUEUE`、ASCII 进度条 `[######----] 62%`、文本动作 `[取消]/[重试]`、ALL/ACTIVE/FAILED 过滤；资料统计改为账簿栏。支持 `.doc .docx .wps .xls .xlsx .et .csv .html .htm .txt .md`。
+1. **运行**：收件/拖放上传；**处理队列为深色终端风格**——命令行、等宽任务日志、`OK/WARN/RUN/FAIL/QUEUE`、ASCII 进度条 `[######----] 62%`、文本动作 `[取消]/[重试]`、ALL/ACTIVE/FAILED 过滤；资料统计改为账簿栏。支持 `.doc .docx .wps .xls .xlsx .et .csv .html .htm .mht .mhtml .txt .md`。
 2. **资料管理**：看版本、格式、状态、警告；上传新版本、从原始件重建、归档/恢复、移除。没有“试读”按钮。
 3. **自检**：隔离试跑 + 红/黄/绿结论 + 每项预期/实际/影响/下一步；记录只在本机。
 4. **接口**：运行地址、版本、阅读规范、接入步骤与分组搜索接口说明；不展示令牌。
@@ -33,6 +34,8 @@
 也可把文件复制到数据目录的 `inbox/`，点“扫描收件目录”。扫描会复制一份到暂存区，不改写原文件。同一内容只入库一次；同一收件相对路径修改后重新扫描生成同一文档的新版本，旧版保留。HTML 引用的本地图片只有在本机收件目录内、随文件一起存在时才读取；远程图片不抓取。直接上传的 HTML 中的本地相对图片不会自动成组。
 
 旧 `.doc/.wps` 由本机 WPS/Office 转 DOCX 再解析，旧 `.xls/.et` 转 XLSX；转换失败保留原因，不产生伪成功。一个文件失败不影响其他文件。
+
+**MHTML 网页归档（`.mht/.mhtml`，0.2.3）**：按 MIME `multipart/related` 解析，取 HTML 主文档；支持 quoted-printable、base64 与 MIME 头部声明的字符集（含 GBK/GB18030），不要求 HTML 内重复写 `<meta charset>`。`cid:` 或 `Content-Location` 引用的内嵌 PNG/JPEG/GIF/WebP/BMP 会作为本地资产入库，正文和表格可检索、图片可取回。脚本不执行，远程图片仍不联网；缺失内嵌图、SVG 等不支持类型会明确警告并标为部分可用，不会伪装成功。只含附件、没有 HTML 主文档的归档会以 `mhtml_no_html` 失败。
 
 ## 3. 给阅读端的两种结果
 
@@ -73,7 +76,7 @@ GET /api/v1/search?q=金额&group_by=document&per_document=5&limit=20&cursor=…
 
 结论只有“可以投入使用 / 有限可用 / 暂不能投入”；Tabularium 最终阅读界面单列“待外部验收”。自检记录只写本机 `selftest/last_report.json`、`last_report.md`，没有上传/发送按钮，也不依赖回传。
 
-## 6. 已知边界（0.2.2）
+## 6. 已知边界（0.2.3）
 
 - 不还原 Office 版式（字体、颜色、页边距、分页、页眉页脚布局）；文本框/页眉页脚/脚注作独立提示块，批注只报告，图表不还原数据。
 - HTML 只静态解析，不执行脚本；动态内容缺失时标 partial；远程图片只保留替代文字/提示。
@@ -92,4 +95,4 @@ powershell -ExecutionPolicy Bypass -File tools\build_repertorium.ps1
 
 打包用 `repertorium/repertorium.spec`，带入 `web/`、`tools/`、`fixtures/`。目标程序体积上限 **10,000,000 字节**（全部程序文件落盘大小，资料/索引/日志/备份不计）。源码入口 `repertorium_app.py`。
 
-主要模块：`parse_docx.py`、`parse_xlsx.py`、`parse_html.py`、`parse_plain.py`（格式解析）；`parser_common.py`、`links.py`（稳定 ID、锚点、目录、类型化链接）；`store.py`、`indexing.py`（SQLite、版本、表格、检索索引与按文件分组）；`ingest.py`（队列、去重/版本、原子发布、重建、取消/重试）；`render.py`（参考 Markdown 与诊断 HTML）；`server.py`、`main.py`（本机 HTTP、鉴权、管理台、启动）；`selftest.py`、`fixtures.py`（隔离自检）。
+主要模块：`parse_docx.py`、`parse_xlsx.py`、`parse_html.py`、`parse_mhtml.py`、`parse_plain.py`（格式解析）；`parser_common.py`、`links.py`（稳定 ID、锚点、目录、类型化链接）；`store.py`、`indexing.py`（SQLite、版本、表格、检索索引与按文件分组）；`ingest.py`（队列、去重/版本、原子发布、重建、取消/重试）；`render.py`（参考 Markdown 与诊断 HTML）；`server.py`、`main.py`（本机 HTTP、鉴权、管理台、启动）；`selftest.py`、`fixtures.py`（隔离自检）。

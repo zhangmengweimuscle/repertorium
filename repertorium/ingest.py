@@ -280,7 +280,7 @@ class IngestService:
             # A mismatch notice never hides the formats actually used.
             family = {
                 "docx": {"docx", "doc", "wps"}, "xlsx": {"xlsx", "xls", "et"},
-                "html": {"html", "htm"}, "md": {"md"}, "csv": {"csv"}, "txt": {"txt"},
+                "html": {"html", "htm"}, "mhtml": {"mhtml", "mht", "html", "htm"}, "md": {"md"}, "csv": {"csv"}, "txt": {"txt"},
                 "legacy_word": {"doc", "wps", "docx"}, "legacy_excel": {"xls", "et", "xlsx"},
             }
             if actual_kind != "encrypted" and declared and declared not in family.get(actual_kind, {declared}):

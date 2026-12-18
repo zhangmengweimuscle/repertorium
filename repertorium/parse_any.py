@@ -9,31 +9,35 @@ from typing import Any
 from .officeconv import convert_to_ooxml
 from .parse_docx import parse_docx
 from .parse_html import parse_html
+from .parse_mhtml import parse_mhtml
 from .parse_plain import parse_csv, parse_markdown, parse_text
 from .parse_xlsx import parse_xlsx
 from .parser_common import ParseContext, ParseError, warning
 from .paths import DataPaths
 from .util import extension_of
 
-SUPPORTED_FORMATS = {"doc", "docx", "wps", "xls", "xlsx", "et", "csv", "html", "htm", "txt", "md"}
+SUPPORTED_FORMATS = {"doc", "docx", "wps", "xls", "xlsx", "et", "csv", "html", "htm", "mht", "mhtml", "txt", "md"}
 MIME_BY_FORMAT = {
     "doc": "application/msword", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "wps": "application/vnd.ms-works", "xls": "application/vnd.ms-excel",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "et": "application/vnd.ms-excel", "csv": "text/csv", "html": "text/html", "htm": "text/html",
+    "mht": "multipart/related", "mhtml": "multipart/related",
     "txt": "text/plain", "md": "text/markdown",
 }
 
 
 def normalized_format(ext: str) -> str:
     ext = ext.lower().lstrip(".")
+    if ext in ("mht", "mhtml"):
+        return "mhtml"
     return "html" if ext == "htm" else ext
 
 
 def detect_format(path: str, original_name: str) -> tuple[str, str, list[dict[str, Any]]]:
     """Return (declared_format, actual_kind, warnings).
 
-    actual_kind is one of docx, xlsx, html, txt, md, csv, legacy_word, legacy_excel,
+    actual_kind is one of docx, xlsx, html, mhtml, txt, md, csv, legacy_word, legacy_excel,
     encrypted, unsupported.
     """
     ext = normalized_format(extension_of(original_name) or extension_of(path))
@@ -78,6 +82,12 @@ def detect_format(path: str, original_name: str) -> tuple[str, str, list[dict[st
         return ext, "unsupported", warnings
     text_head = head.decode("utf-8", "ignore").lstrip("\ufeff \t\r\n").lower()
     html_like = text_head.startswith("<!doctype html") or "<html" in text_head or "<body" in text_head or "<table" in text_head or "<head" in text_head
+    mime_like = (
+        ("content-type:" in text_head and ("multipart/" in text_head or "text/html" in text_head))
+        and ("mime-version:" in text_head or "content-location:" in text_head or "content-transfer-encoding:" in text_head)
+    )
+    if mime_like or (ext == "mhtml" and not html_like):
+        return ext, "mhtml", warnings
     if ext in ("html", "htm") or html_like:
         return ext, "html", warnings
     if ext == "md":
@@ -121,6 +131,8 @@ def parse_file(path: str, original_name: str, ctx: ParseContext, paths: DataPath
         with open(path, "rb") as fh:
             data = fh.read()
         parsed = parse_html(data, ctx, original_title=original_title, source_format=declared or "html")
+    elif actual_kind == "mhtml":
+        parsed = parse_mhtml(path, ctx, original_title=original_title, source_format=declared or "mhtml")
     elif actual_kind == "md":
         with open(path, "rb") as fh:
             data = fh.read()

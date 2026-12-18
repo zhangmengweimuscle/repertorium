@@ -94,21 +94,25 @@ async function main() {
     nav: Array.from(document.querySelectorAll('.nav-btn')).map(b => b.textContent),
     noSearchReaderUi: !document.querySelector('#search-btn') && !document.querySelector('#preview-modal'),
     flatStructure: !!document.querySelector('.ledger') && !!document.querySelector('.term') && !!document.querySelector('.dropzone'),
+    mhtmlAccepted: ['#file-picker', '#replace-picker'].every(s => {
+      const accept = document.querySelector(s).accept;
+      return accept.includes('.mht') && accept.includes('.mhtml');
+    }),
     overflow: document.body.scrollWidth - window.innerWidth
   }))()`);
   console.log("overview", JSON.stringify(overview));
-  if (overview.brand !== "Repertorium" || overview.nav.length !== 4 || !overview.noSearchReaderUi || !overview.flatStructure || overview.overflow > 0) {
+  if (overview.brand !== "Repertorium" || overview.nav.length !== 4 || !overview.noSearchReaderUi || !overview.flatStructure || !overview.mhtmlAccepted || overview.overflow > 0) {
     throw new Error("run-focused UI structure is not as expected");
   }
   await shot("ui-overview.png");
 
   const rootNode = (await send("DOM.getDocument", { depth: 1 })).result.root.nodeId;
   const inputNode = (await send("DOM.querySelector", { nodeId: rootNode, selector: "#file-picker" })).result.nodeId;
-  const files = ["ui_guide.docx", "ui_data.xlsx", "ui_page.html"].map((n) => path.join(SAMPLES, n));
+  const files = ["ui_guide.docx", "ui_data.xlsx", "ui_page.html", "chrome-saved.mhtml"].map((n) => path.join(SAMPLES, n));
   const setRes = await send("DOM.setFileInputFiles", { nodeId: inputNode, files });
   if (setRes.error) throw new Error("setFileInputFiles: " + JSON.stringify(setRes.error));
   await waitFor("Array.from(document.querySelectorAll('#jobs-body .job-line')).some(tr => tr.textContent.includes('ui_guide.docx'))", 30000, "upload jobs appear");
-  await waitFor("Number(document.querySelector('#m-docs').textContent) >= 3", 90000, "three docs processed");
+  await waitFor("Number(document.querySelector('#m-docs').textContent) >= 4", 90000, "four docs including MHTML processed");
   await sleep(600);
   const afterUpload = await evaluate(`(() => ({
     docs: document.querySelector('#m-docs').textContent,
@@ -120,7 +124,7 @@ async function main() {
   await shot("ui-overview-loaded.png");
 
   await evaluate("document.querySelector('.nav-btn[data-page=\"library\"]').click()");
-  await waitFor("document.querySelectorAll('#library-body tr').length >= 3", 12000, "library rows");
+  await waitFor("document.querySelectorAll('#library-body tr').length >= 4", 12000, "library rows");
   await sleep(300);
   const library = await evaluate(`(() => ({
     rows: document.querySelectorAll('#library-body tr').length,

@@ -98,6 +98,74 @@ def request_quit(port: int, token: str) -> bool:
         return False
 
 
+def instance_registry_file() -> Path:
+    """Per-user list of runtime descriptors, used only for launcher reuse.
+
+    It stores runtime file paths, not tokens. Tokens stay in each data dir's
+    access-restricted runtime.json and are re-read after every health probe.
+    """
+    base = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return Path(base) / "Repertorium" / "instances.json"
+
+
+def _registry_entries() -> list[str]:
+    data = read_json(instance_registry_file(), {})
+    entries = data.get("instances") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        return []
+    return [s for s in entries if isinstance(s, str) and s.strip()][:64]
+
+
+def _write_registry(entries: list[str]) -> None:
+    try:
+        registry = instance_registry_file()
+        registry.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_json(registry, {"schema_version": 1, "instances": entries})
+    except OSError:
+        LOG.debug("unable to update the launcher instance registry", exc_info=True)
+
+
+def register_instance(runtime_file: Path) -> None:
+    path = str(runtime_file.resolve())
+    entries = [s for s in _registry_entries() if s != path]
+    entries.append(path)
+    _write_registry(entries[-32:])
+
+
+def unregister_instance(runtime_file: Path) -> None:
+    path = str(runtime_file.resolve())
+    entries = _registry_entries()
+    kept = [s for s in entries if s != path]
+    if kept != entries:
+        _write_registry(kept)
+
+
+def find_registered_instance(exclude_runtime: str) -> dict[str, Any] | None:
+    """Return a healthy running instance from the per-user launcher registry."""
+    excluded = str(Path(exclude_runtime).resolve())
+    entries = _registry_entries()
+    if not entries:
+        return None
+    alive: set[str] = set()
+    found: dict[str, Any] | None = None
+    for raw in reversed(entries):
+        runtime_file = Path(raw)
+        runtime = read_json(runtime_file, {}) if runtime_file.is_file() else {}
+        port = 0
+        try:
+            port = int(runtime.get("port") or 0) if isinstance(runtime, dict) else 0
+        except (TypeError, ValueError):
+            port = 0
+        if port and health_probe(port):
+            alive.add(raw)
+            if found is None and raw != excluded:
+                found = runtime
+    kept = [s for s in entries if s == excluded or s in alive]
+    if kept != entries:
+        _write_registry(kept)
+    return found
+
+
 def find_browser() -> str | None:
     candidates = [
         os.path.join(os.environ.get("ProgramFiles", ""), "Google", "Chrome", "Application", "chrome.exe"),
@@ -204,6 +272,17 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.selftest:
         return _print_selftest(paths)
+    if not args.data_dir:
+        # Double-clicking Repertorium.exe (no explicit data dir) should reuse
+        # whichever instance is already serving the user, including one that
+        # Tabularium auto-started with a custom --data-dir.
+        other = find_registered_instance(str(paths.runtime_file))
+        if other:
+            if not args.no_browser:
+                url = "http://127.0.0.1:%s/#t=%s" % (other.get("port"), quote(str(other.get("token") or ""), safe=""))
+                open_window(url)
+            LOG.info("Repertorium already running on port %s (reused registered instance)", other.get("port"))
+            return 0
 
     from .server import AppContext, Handler, IngestHTTPServer
     token = secrets.token_urlsafe(32)
@@ -231,6 +310,7 @@ def main(argv: list[str] | None = None) -> int:
     runtime = runtime_info(ctx.port, token, paths)
     atomic_write_json(paths.runtime_file, runtime)
     restrict_acl(paths.runtime_file, directory=False)
+    register_instance(paths.runtime_file)
     LOG.info("Repertorium %s (%s) listening on 127.0.0.1:%s", VERSION, RELEASE, ctx.port)
     url = "http://127.0.0.1:%d/#t=%s" % (ctx.port, quote(token, safe=""))
     if not args.no_browser:
@@ -255,6 +335,7 @@ def main(argv: list[str] | None = None) -> int:
                 paths.runtime_file.unlink()
         except OSError:
             pass
+        unregister_instance(paths.runtime_file)
         LOG.info("Repertorium stopped")
     return 0
 
