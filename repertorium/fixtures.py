@@ -312,16 +312,16 @@ def make_mhtml_decorative_fixture() -> bytes:
 </body></html>""" % (avatar_uri, avatar_uri, base64.b64encode(PNG_1X1).decode("ascii"))
     root = MIMEMultipart("related", boundary="----=_RepertoriumMHTMLDecorative")
     root["MIME-Version"] = "1.0"
-    root["Content-Location"] = "https://intranet.example.invalid/templates/report.html"
+    root["Content-Location"] = "https://example.invalid/templates/report.html"
     cs = email_charset.Charset("utf-8")
     cs.body_encoding = email_charset.QP
     html_part = MIMEText(html_text, "html", cs)
-    html_part["Content-Location"] = "https://intranet.example.invalid/templates/report.html"
+    html_part["Content-Location"] = "https://example.invalid/templates/report.html"
     root.attach(html_part)
     for cid, data, location in (
-        ("<brand-logo@example.invalid>", PNG_RED_1X1, "https://intranet.example.invalid/assets/logo.png"),
-        ("<header-avatar@example.invalid>", PNG_RED_1X1, "https://intranet.example.invalid/assets/avatar.png"),
-        ("<content-chart@example.invalid>", PNG_1X1, "https://intranet.example.invalid/assets/content-chart.png"),
+        ("<brand-logo@example.invalid>", PNG_RED_1X1, "https://example.invalid/assets/logo.png"),
+        ("<header-avatar@example.invalid>", PNG_RED_1X1, "https://example.invalid/assets/avatar.png"),
+        ("<content-chart@example.invalid>", PNG_1X1, "https://example.invalid/assets/content-chart.png"),
     ):
         image = MIMEImage(data, _subtype="png")
         image.add_header("Content-ID", cid)

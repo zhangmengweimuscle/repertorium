@@ -174,28 +174,28 @@ def main() -> None:
 <html><head><meta charset="utf-8"><title>报销网页归档样例</title></head>
 <body>
 <h1>费用报销网页归档</h1>
-<p>这是从内网报销系统保存的 <strong>MHTML 单文件网页</strong>，用于验证归档网页也能被解析、检索和阅读。</p>
+<p>这是从报销系统保存的 <strong>MHTML 单文件网页</strong>，用于验证归档网页也能被解析、检索和阅读。</p>
 <p>归档特征词：<em>银杏归档标记</em>。正文、表格和内嵌图片都保存在同一个文件里，不需要联网。</p>
 <h2 id="sec-expense">报销类别与限额</h2>
 <table><caption>费用报销口径</caption><thead><tr><th rowspan="2">报销类别</th><th colspan="2">限额（元）</th></tr><tr><th>普通员工</th><th>部门负责人</th></tr></thead>
 <tbody><tr><td>交通费</td><td>800</td><td>1500</td></tr><tr><td>住宿费</td><td>500</td><td>800</td></tr></tbody></table>
 <p>下方为归档时随网页一起保存的示意图：</p>
 <img src="cid:reimbursement-chart@example.invalid" alt="报销流程图（内嵌）">
-<img src="https://intranet.example.invalid/expense/assets/approval.png" alt="审批节点图（内嵌）">
+<img src="https://example.invalid/expense/assets/approval.png" alt="审批节点图（内嵌）">
 <p>审批说明请以报销制度原文为准。</p>
 </body></html>"""
     root = MIMEMultipart("related", boundary="----=_RepertoriumSampleMHTML")
     root["MIME-Version"] = "1.0"
-    root["Content-Location"] = "https://intranet.example.invalid/expense/report.html"
+    root["Content-Location"] = "https://example.invalid/expense/report.html"
     cs = email_charset.Charset("utf-8")
     cs.body_encoding = email_charset.QP
     html_part = MIMEText(mhtml_text, "html", cs)
-    html_part["Content-Location"] = "https://intranet.example.invalid/expense/report.html"
+    html_part["Content-Location"] = "https://example.invalid/expense/report.html"
     html_part["Content-ID"] = "<reimbursement-report@example.invalid>"
     root.attach(html_part)
     for cid, location in (
-        ("<reimbursement-chart@example.invalid>", "https://intranet.example.invalid/expense/assets/chart.png"),
-        ("<reimbursement-approval@example.invalid>", "https://intranet.example.invalid/expense/assets/approval.png"),
+        ("<reimbursement-chart@example.invalid>", "https://example.invalid/expense/assets/chart.png"),
+        ("<reimbursement-approval@example.invalid>", "https://example.invalid/expense/assets/approval.png"),
     ):
         image = MIMEImage(PNG_1X1, _subtype="png")
         image.add_header("Content-ID", cid)

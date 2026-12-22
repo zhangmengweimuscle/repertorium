@@ -84,7 +84,7 @@ def main() -> int:
         print("OK template decorative filter: 7 decorative signatures, hidden copy does not hide visible content image", flush=True)
 
         # 2. Charset comes only from the MIME Content-Type header (HTML has no meta charset).
-        gbk_html = '<!doctype html><html><head><title>内网 GBK 归档</title></head><body><p>青松编码标记：中文应正确解码。</p></body></html>'
+        gbk_html = '<!doctype html><html><head><title>GBK 网页归档</title></head><body><p>青松编码标记：中文应正确解码。</p></body></html>'
         gbk = parse(base, "gbk.mhtml", mhtml_bytes(gbk_html, "gb18030"))
         assert "青松编码标记" in json.dumps(gbk["blocks"], ensure_ascii=False), gbk["meta"]
         assert gbk["meta"]["source_encoding"].lower() in ("gb18030", "gbk"), gbk["meta"]

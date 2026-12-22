@@ -220,7 +220,7 @@ def windows_polish() -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog=APP_ID, description="Repertorium 分析台：内网资料的本地分析入库、检索与只读查询服务")
+    ap = argparse.ArgumentParser(prog=APP_ID, description="Repertorium 分析台：本地资料的离线分析、入库、检索与只读查询服务")
     ap.add_argument("--port", type=int, default=0, help="首选本机端口（默认 7790，端口被占时自动向后查找）")
     ap.add_argument("--data-dir", default="", help="数据目录（默认：程序旁的 repertorium-data）")
     ap.add_argument("--no-browser", action="store_true", help="不自动打开界面")

@@ -460,7 +460,7 @@ def run_selftest(prod_paths: DataPaths) -> dict[str, Any]:
             assert mtbls and mtbls[0]["merges"], "MHTML 的 HTML 表格/合并范围未保留"
             mhits = client.get("/api/v1/search?q=" + quote("云杉归档标记"))
             assert mhits["total"] == 1, "MHTML 正文未建立可检索索引"
-            # Decorative-image signatures confirmed on both intranet templates.
+            # Decorative-image signatures confirmed on both supported MHTML page templates.
             jd = import_bytes("templates.mhtml", make_mhtml_decorative_fixture(), "batch/templates.mhtml")
             assert jd.get("status") in ("completed", "partial"), "装饰图模板 MHTML 处理失败：%s" % jd.get("message")
             deco_id = jd["result"]["document_id"]

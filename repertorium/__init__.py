@@ -1,4 +1,4 @@
-"""Repertorium：内网资料的本地分析入库、检索与只读查询服务。"""
+"""Repertorium：本地资料的离线分析、入库、检索与只读查询服务。"""
 
 from .paths import VERSION
 

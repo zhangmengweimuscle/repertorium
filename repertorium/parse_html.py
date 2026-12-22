@@ -309,7 +309,7 @@ class HtmlDocParser:
         return tokens
 
     def _mhtml_decorative_reason(self, node: Node) -> str:
-        """Structural signatures confirmed on the two intranet MHTML templates."""
+        """Structural signatures confirmed on the two supported MHTML page templates."""
         chain: list[Node] = [node]
         current = node.parent
         while current is not None and current.tag != "#document":

@@ -1,13 +1,13 @@
 Content-Type: multipart/related; boundary="----=_RepertoriumSampleMHTML"
 MIME-Version: 1.0
 MIME-Version: 1.0
-Content-Location: https://intranet.example.invalid/expense/report.html
+Content-Location: https://example.invalid/expense/report.html
 
 ------=_RepertoriumSampleMHTML
 Content-Type: text/html; charset="utf-8"
 MIME-Version: 1.0
 Content-Transfer-Encoding: quoted-printable
-Content-Location: https://intranet.example.invalid/expense/report.html
+Content-Location: https://example.invalid/expense/report.html
 Content-ID: <reimbursement-report@example.invalid>
 
 <!doctype html>
@@ -16,11 +16,11 @@ Content-ID: <reimbursement-report@example.invalid>
 <body>
 <h1>=E8=B4=B9=E7=94=A8=E6=8A=A5=E9=94=80=E7=BD=91=E9=A1=B5=E5=BD=92=E6=A1=
 =A3</h1>
-<p>=E8=BF=99=E6=98=AF=E4=BB=8E=E5=86=85=E7=BD=91=E6=8A=A5=E9=94=80=E7=B3=BB=
-=E7=BB=9F=E4=BF=9D=E5=AD=98=E7=9A=84 <strong>MHTML =E5=8D=95=E6=96=87=E4=BB=
-=B6=E7=BD=91=E9=A1=B5</strong>=EF=BC=8C=E7=94=A8=E4=BA=8E=E9=AA=8C=E8=AF=81=
-=E5=BD=92=E6=A1=A3=E7=BD=91=E9=A1=B5=E4=B9=9F=E8=83=BD=E8=A2=AB=E8=A7=A3=E6=
-=9E=90=E3=80=81=E6=A3=80=E7=B4=A2=E5=92=8C=E9=98=85=E8=AF=BB=E3=80=82</p>
+<p>=E8=BF=99=E6=98=AF=E4=BB=8E=E6=8A=A5=E9=94=80=E7=B3=BB=E7=BB=9F=E4=BF=9D=
+=E5=AD=98=E7=9A=84 <strong>MHTML =E5=8D=95=E6=96=87=E4=BB=B6=E7=BD=91=E9=A1=
+=B5</strong>=EF=BC=8C=E7=94=A8=E4=BA=8E=E9=AA=8C=E8=AF=81=E5=BD=92=E6=A1=A3=
+=E7=BD=91=E9=A1=B5=E4=B9=9F=E8=83=BD=E8=A2=AB=E8=A7=A3=E6=9E=90=E3=80=81=E6=
+=A3=80=E7=B4=A2=E5=92=8C=E9=98=85=E8=AF=BB=E3=80=82</p>
 <p>=E5=BD=92=E6=A1=A3=E7=89=B9=E5=BE=81=E8=AF=8D=EF=BC=9A<em>=E9=93=B6=E6=
 =9D=8F=E5=BD=92=E6=A1=A3=E6=A0=87=E8=AE=B0</em>=E3=80=82=E6=AD=A3=E6=96=87=
 =E3=80=81=E8=A1=A8=E6=A0=BC=E5=92=8C=E5=86=85=E5=B5=8C=E5=9B=BE=E7=89=87=E9=
@@ -42,9 +42,9 @@ ody></table>
 =9B=BE=EF=BC=9A</p>
 <img src=3D"cid:reimbursement-chart@example.invalid" alt=3D"=E6=8A=A5=E9=94=
 =80=E6=B5=81=E7=A8=8B=E5=9B=BE=EF=BC=88=E5=86=85=E5=B5=8C=EF=BC=89">
-<img src=3D"https://intranet.example.invalid/expense/assets/approval.png" a=
-lt=3D"=E5=AE=A1=E6=89=B9=E8=8A=82=E7=82=B9=E5=9B=BE=EF=BC=88=E5=86=85=E5=B5=
-=8C=EF=BC=89">
+<img src=3D"https://example.invalid/expense/assets/approval.png" alt=3D"=E5=
+=AE=A1=E6=89=B9=E8=8A=82=E7=82=B9=E5=9B=BE=EF=BC=88=E5=86=85=E5=B5=8C=EF=BC=
+=89">
 <p>=E5=AE=A1=E6=89=B9=E8=AF=B4=E6=98=8E=E8=AF=B7=E4=BB=A5=E6=8A=A5=E9=94=80=
 =E5=88=B6=E5=BA=A6=E5=8E=9F=E6=96=87=E4=B8=BA=E5=87=86=E3=80=82</p>
 </body></html>
@@ -53,7 +53,7 @@ Content-Type: image/png
 MIME-Version: 1.0
 Content-Transfer-Encoding: base64
 Content-ID: <reimbursement-chart@example.invalid>
-Content-Location: https://intranet.example.invalid/expense/assets/chart.png
+Content-Location: https://example.invalid/expense/assets/chart.png
 
 iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sA
 AAAASUVORK5CYII=
@@ -63,7 +63,7 @@ Content-Type: image/png
 MIME-Version: 1.0
 Content-Transfer-Encoding: base64
 Content-ID: <reimbursement-approval@example.invalid>
-Content-Location: https://intranet.example.invalid/expense/assets/approval.png
+Content-Location: https://example.invalid/expense/assets/approval.png
 
 iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sA
 AAAASUVORK5CYII=

@@ -59,7 +59,7 @@ def read_json(path: str | os.PathLike[str], default: Any = None) -> Any:
 
 
 def decode_bytes(data: bytes, prefer: str = "") -> tuple[str, str, list[str]]:
-    """Decode common Chinese intranet encodings. Returns text, encoding, warnings."""
+    """Decode common Chinese legacy web encodings. Returns text, encoding, warnings."""
     warnings: list[str] = []
     if data.startswith(b"\xef\xbb\xbf"):
         return data.decode("utf-8-sig", "replace"), "utf-8-sig", warnings
