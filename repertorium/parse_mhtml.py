@@ -146,8 +146,8 @@ def parse_mhtml(path: str, ctx: ParseContext, *, original_title: str,
         charset_hint=charset, embedded_resources=resources, base_url=main_location,
     )
     parsed["meta"] = {
+        **(parsed.get("meta") or {}),
         "actual_format": "mhtml", "html_format": "html",
-        "source_encoding": (parsed.get("meta") or {}).get("source_encoding", ""),
         "mhtml_image_parts": image_parts,
     }
     return parsed

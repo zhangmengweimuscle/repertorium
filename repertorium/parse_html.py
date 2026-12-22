@@ -31,12 +31,13 @@ INLINE_TAGS = {"a", "abbr", "b", "bdi", "bdo", "cite", "code", "data", "dfn", "e
 
 
 class Node:
-    __slots__ = ("tag", "attrs", "children")
+    __slots__ = ("tag", "attrs", "children", "parent")
 
-    def __init__(self, tag: str, attrs: dict[str, str] | None = None):
+    def __init__(self, tag: str, attrs: dict[str, str] | None = None, parent: "Node | None" = None):
         self.tag = tag
         self.attrs = attrs or {}
         self.children: list[Node | str] = []
+        self.parent = parent
 
 
 class _TreeBuilder(_StdHTMLParser):
@@ -61,14 +62,14 @@ class _TreeBuilder(_StdHTMLParser):
         elif tag == "tr" and self.stack[-1].tag in ("td", "th", "tr"):
             while len(self.stack) > 1 and self.stack[-1].tag in ("td", "th", "tr"):
                 self.stack.pop()
-        node = Node(tag, {k.lower(): (v or "") for k, v in attrs})
+        node = Node(tag, {k.lower(): (v or "") for k, v in attrs}, self.stack[-1])
         self.stack[-1].children.append(node)
         if tag not in VOID_TAGS:
             self.stack.append(node)
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         tag = tag.lower()
-        node = Node(tag, {k.lower(): (v or "") for k, v in attrs})
+        node = Node(tag, {k.lower(): (v or "") for k, v in attrs}, self.stack[-1])
         self.stack[-1].children.append(node)
         if tag not in VOID_TAGS:
             # Self-closing non-void: keep as empty node.
@@ -151,6 +152,8 @@ class HtmlDocParser:
         self._warned_scripts = False
         self._warned_style = False
         self._warned_embedded = False
+        self._mhtml_images: list[dict[str, Any]] = []
+        self._mhtml_decorative_count = 0
 
     def parse(self) -> dict[str, Any]:
         head = self.data[:8192].decode("ascii", "ignore")
@@ -203,11 +206,22 @@ class HtmlDocParser:
         bodies = list(self._iter(root, "body"))
         body = bodies[0] if bodies else root
         self._walk(body)
+        self._propagate_mhtml_decorative_roles()
+        if self.source_format == "mhtml":
+            self._prune_mhtml_decorative_blocks()
         parsed = finalize_document(
             self.ctx, title=title, blocks=self.blocks, tables=self.tables, assets=self.assets,
             warnings=self.warnings, source_format=self.source_format, title_source=title_source,
         )
         parsed["meta"] = {"actual_format": "html", "source_encoding": encoding}
+        if self.source_format == "mhtml":
+            decorative = [image for image in self._mhtml_images if image.get("role") == "decorative"]
+            parsed["meta"]["decorative_images_omitted"] = len(decorative)
+            parsed["meta"]["decorative_images"] = [
+                {"asset_id": image.get("asset_id") or "", "alt": image.get("alt") or "",
+                 "reason": image.get("role_reason") or "decorative"}
+                for image in decorative
+            ]
         return parsed
 
     def _iter(self, node: Node, tag: str):
@@ -271,7 +285,120 @@ class HtmlDocParser:
                 return resource
         return None
 
+    @staticmethod
+    def _inline_style_hidden(style: str) -> bool:
+        for chunk in str(style or "").split(";"):
+            if ":" not in chunk:
+                continue
+            prop, value = chunk.split(":", 1)
+            prop = prop.strip().lower()
+            value = value.split("!", 1)[0].strip().lower()
+            if prop == "display" and value == "none":
+                return True
+            if prop == "visibility" and value in ("hidden", "collapse"):
+                return True
+            if prop == "opacity" and value in ("0", "0.0", "0%"):
+                return True
+        return False
+
+    @staticmethod
+    def _node_tokens(node: Node) -> set[str]:
+        tokens: set[str] = set()
+        for value in (node.attrs.get("class") or "", node.attrs.get("id") or ""):
+            tokens.update(token.lower() for token in value.split() if token)
+        return tokens
+
+    def _mhtml_decorative_reason(self, node: Node) -> str:
+        """Structural signatures confirmed on the two intranet MHTML templates."""
+        chain: list[Node] = [node]
+        current = node.parent
+        while current is not None and current.tag != "#document":
+            chain.append(current)
+            current = current.parent
+        for item in chain:
+            if self._inline_style_hidden(item.attrs.get("style") or ""):
+                return "image_inline_hidden" if item is node else "ancestor_inline_hidden"
+        tokens: set[str] = set()
+        for item in chain:
+            tokens.update(self._node_tokens(item))
+        if tokens & {"globalheader", "indexheader", "site-header", "page-header", "masthead"}:
+            return "global_header_container"
+        if tokens & {"ant-avatar", "ant-avatar-image", "ant-avatar-square", "avatarpopover",
+                     "avatar-image", "avatarimage", "user-avatar", "profile-picture"}:
+            return "avatar_container"
+        alt = (node.attrs.get("alt") or "").strip().lower()
+        own_class = (node.attrs.get("class") or "").lower()
+        own_id = (node.attrs.get("id") or "").lower()
+        if "avatar" in alt or "头像" in alt or "avatar" in own_class or "avatar" in own_id:
+            return "avatar_semantics"
+        # Template B: comment-info > p.author > … > span > img (avatars, including data URIs).
+        # HTML's parser may implicitly close <p> before nested <div>s, so use the
+        # stable comment-info ancestor rather than requiring p.author to remain a parent.
+        if any(token in ("comment-info", "commentinfo") for token in tokens):
+            return "comment_author_avatar"
+        if any("answer_all_question_header" in token or token == "answerquestion_header" for token in tokens):
+            return "section_header_icon"
+        src = (node.attrs.get("src") or "").strip().lower()
+        if src and not src.startswith("data:"):
+            try:
+                basename = posixpath.basename(urlsplit(src).path).lower()
+            except ValueError:
+                basename = ""
+            has_comment = any("comment" in token or token in ("comment-thread", "discussion-container") for token in tokens)
+            if has_comment and basename and re.match(r"^(avatar|official|logo)[._-]", basename):
+                return "comment_avatar_or_logo"
+        return ""
+
     def _html_image(self, node: Node) -> dict[str, Any] | None:
+        image = self._extract_image(node)
+        if image is not None and self.source_format == "mhtml":
+            reason = self._mhtml_decorative_reason(node)
+            if reason:
+                image["role"] = "decorative"
+                image["role_reason"] = reason
+            self._mhtml_images.append(image)
+        return image
+
+    def _propagate_mhtml_decorative_roles(self) -> None:
+        """Share semantic avatar/logo findings with all copies of the same asset.
+
+        Hidden copies do NOT propagate: a lightbox copy of a content image is
+        normally hidden while a visible copy of the same binary must stay.
+        """
+        propagate_reasons = {
+            "global_header_container", "avatar_container", "avatar_semantics",
+            "comment_author_avatar", "comment_avatar_or_logo",
+        }
+        decorative_assets = {
+            image.get("asset_id") for image in self._mhtml_images
+            if image.get("role") == "decorative" and image.get("role_reason") in propagate_reasons
+            and image.get("asset_id")
+        }
+        for image in self._mhtml_images:
+            if image.get("role") != "decorative" and image.get("asset_id") in decorative_assets:
+                image["role"] = "decorative"
+                image["role_reason"] = "same_asset_as_decorative"
+        self._mhtml_decorative_count = sum(1 for image in self._mhtml_images if image.get("role") == "decorative")
+
+    def _prune_mhtml_decorative_blocks(self) -> None:
+        """After same-asset propagation, drop blocks that contain only decorative images."""
+        kept: list[dict[str, Any]] = []
+        for block in self.blocks:
+            typ = block.get("type")
+            if typ in ("paragraph", "list_item", "quote", "heading"):
+                inlines = block.get("inlines") or []
+                text = inline_text(inlines).strip()
+                block["text"] = text
+                has_visible_image = any(
+                    isinstance(n, dict) and n.get("type") == "image" and n.get("role") != "decorative"
+                    for n in inlines
+                )
+                if not text and not has_visible_image:
+                    continue
+            kept.append(block)
+        self.blocks = kept
+
+    def _extract_image(self, node: Node) -> dict[str, Any] | None:
         alt = (node.attrs.get("alt") or "").strip()
         src = (node.attrs.get("src") or "").strip()
         if not src:
@@ -398,7 +525,7 @@ class HtmlDocParser:
         if not inlines:
             return
         text = inline_text(inlines).strip()
-        if not text and not any(n.get("type") == "image" for n in inlines):
+        if not text and not any(n.get("type") == "image" and n.get("role") != "decorative" for n in inlines):
             return
         block = {"type": block_type, "inlines": inlines, "text": text}
         if extra:
@@ -414,7 +541,7 @@ class HtmlDocParser:
             holder = Node("div")
             holder.children = inline_nodes
             inlines = _trim_inlines(self._parse_inlines(holder.children, []))
-            if inlines:
+            if inline_text(inlines).strip() or any(n.get("type") == "image" and n.get("role") != "decorative" for n in inlines):
                 block = {"type": "list_item", "ordered": ordered, "level": max(1, level + 1),
                          "inlines": inlines, "text": inline_text(inlines).strip()}
                 names = self._bookmarks(li)
@@ -437,7 +564,7 @@ class HtmlDocParser:
                 pending_bookmarks = []
                 return
             text = inline_text(nodes).strip()
-            if not text and not any(n.get("type") == "image" for n in nodes):
+            if not text and not any(n.get("type") == "image" and n.get("role") != "decorative" for n in nodes):
                 pending_bookmarks = []
                 return
             block: dict[str, Any] = {"type": "paragraph", "inlines": nodes, "text": text}

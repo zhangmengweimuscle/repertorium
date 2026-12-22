@@ -366,6 +366,8 @@ def inline_text(inlines: list[dict[str, Any]]) -> str:
         elif typ == "link":
             parts.append(inline_text(node.get("children") or []))
         elif typ == "image":
+            if node.get("role") == "decorative":
+                continue
             alt = str(node.get("alt") or "")
             if alt:
                 parts.append(alt)

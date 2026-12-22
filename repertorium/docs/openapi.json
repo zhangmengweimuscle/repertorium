@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Repertorium 分析台只读查询接口",
-    "version": "1.2.0",
-    "description": "本接口只在本机回环地址提供，Tabularium 通过运行时发现文件取得端口与令牌。所有资源接口只读。阅读端搜索使用 group_by=document 得到按文件名归集的组；参考 Markdown 的资料内链接协议为 repertorium://，消费方应转换为应用内跳转。v1.2 支持 .mht/.mhtml 单文件网页归档（HTML 正文与内嵌栅格图片均作为本地资源处理）。"
+    "version": "1.3.0",
+    "description": "本接口只在本机回环地址提供，Tabularium 通过运行时发现文件取得端口与令牌。所有资源接口只读。阅读端搜索使用 group_by=document 得到按文件名归集的组；参考 Markdown 的资料内链接协议为 repertorium://，消费方应转换为应用内跳转。v1.2 支持 .mht/.mhtml 单文件网页归档；v1.3 起识别模板中的装饰图（Logo/头像/隐藏副本），图片节点带 role=decorative，Markdown 投影默认省略但资产仍保留。"
   },
   "servers": [
     {

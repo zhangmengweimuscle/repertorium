@@ -339,6 +339,10 @@ class IngestService:
         status = "partial" if any(w.get("severity") == "completeness" for w in warnings) else "ready"
         segments = build_search_segments(parsed["title"], blocks, tables)
         stats = build_stats(blocks, tables)
+        meta = parsed.get("meta") or {}
+        omitted = meta.get("decorative_images_omitted")
+        if omitted is not None:
+            stats["decorative_images"] = int(omitted)
         content_hash = compute_content_hash(parsed["content"], tables, assets_meta)
         result = self.store.publish_version(
             doc_id if kind != "rebuild" else None, version_id,
@@ -347,7 +351,7 @@ class IngestService:
             content_sha256=digest, size=size, stored_original=stored_original,
             original_name=original_name, status=status, warnings=warnings,
             converter=parsed.get("converter") or "", content=parsed["content"],
-            content_hash=content_hash, stats=stats, meta=parsed.get("meta") or {},
+            content_hash=content_hash, stats=stats, meta=meta,
             tables=tables, assets=assets_meta, segments=segments,
             rebuild_version_id=version_id if kind == "rebuild" else None,
         )

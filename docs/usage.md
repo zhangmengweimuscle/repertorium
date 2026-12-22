@@ -1,6 +1,6 @@
 # Repertorium 分析台 使用与接入说明
 
-版本：0.2.3  
+版本：0.2.4  
 目标环境：Windows 10/11 x64、Chrome/Edge、离线内网；旧格式转换使用目标机已有的 WPS/Office。
 
 > **Repertorium** 取拉丁语“索引、目录、汇编”之意，与 **Tabularium**（档案台）同属一个命名家族。深棕圆角底、米白纸页与橙色点睛的图标也沿用 Tabularium 的视觉语言：三条索引条目加一枚发现/检索的透镜（reperire，找到）。
@@ -36,6 +36,8 @@
 旧 `.doc/.wps` 由本机 WPS/Office 转 DOCX 再解析，旧 `.xls/.et` 转 XLSX；转换失败保留原因，不产生伪成功。一个文件失败不影响其他文件。
 
 **MHTML 网页归档（`.mht/.mhtml`，0.2.3）**：按 MIME `multipart/related` 解析，取 HTML 主文档；支持 quoted-printable、base64 与 MIME 头部声明的字符集（含 GBK/GB18030），不要求 HTML 内重复写 `<meta charset>`。`cid:` 或 `Content-Location` 引用的内嵌 PNG/JPEG/GIF/WebP/BMP 会作为本地资产入库，正文和表格可检索、图片可取回。脚本不执行，远程图片仍不联网；缺失内嵌图、SVG 等不支持类型会明确警告并标为部分可用，不会伪装成功。只含附件、没有 HTML 主文档的归档会以 `mhtml_no_html` 失败。
+
+**MHTML 装饰图过滤（0.2.4，针对当前内网两套模板）**：在 MHTML 的 HTML 结构上追加装饰图识别，命中的图片节点带 `role="decorative"` 与 `role_reason`，参考 Markdown/诊断预览默认省略它们、检索不收录其 `alt`；图片资产仍保存，`stats.decorative_images` 记录省略数量（`stats.images` 只计保留的正文图）。规则包括：祖先 `globalHeader`/`indexHeader` 页眉里的标题 Logo 与右上角头像；`ant-avatar`、`avatarPopover`、`comment-info` 头像容器或带 `avatar`/头像语义的图片；祖先内联 `display:none`/`visibility:hidden`/`opacity:0` 的隐藏副本；模板 B `#answer_all_question_header` 小标题图标；评论区文件名以 `avatar`/`official`/`logo` 开头的头像/官方 Logo。只对头像/Logo/页眉等语义明确的装饰图做**同二进制传播**，不把隐藏副本的判定传播给可见正文图。旧版本已入库的 MHTML 需在资料管理点一次“重建”应用新的投影/检索。
 
 ## 3. 给阅读端的两种结果
 
@@ -76,7 +78,7 @@ GET /api/v1/search?q=金额&group_by=document&per_document=5&limit=20&cursor=…
 
 结论只有“可以投入使用 / 有限可用 / 暂不能投入”；Tabularium 最终阅读界面单列“待外部验收”。自检记录只写本机 `selftest/last_report.json`、`last_report.md`，没有上传/发送按钮，也不依赖回传。
 
-## 6. 已知边界（0.2.3）
+## 6. 已知边界（0.2.4）
 
 - 不还原 Office 版式（字体、颜色、页边距、分页、页眉页脚布局）；文本框/页眉页脚/脚注作独立提示块，批注只报告，图表不还原数据。
 - HTML 只静态解析，不执行脚本；动态内容缺失时标 partial；远程图片只保留替代文字/提示。

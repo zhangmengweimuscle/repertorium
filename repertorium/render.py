@@ -44,6 +44,17 @@ def _external_href(href: str) -> str:
             .replace("<", "%3C").replace(">", "%3E").replace("\n", ""))
 
 
+def _contains_decorative_image(nodes: list[dict[str, Any]] | None) -> bool:
+    for node in nodes or []:
+        if not isinstance(node, dict):
+            continue
+        if node.get("type") == "image" and node.get("role") == "decorative":
+            return True
+        if node.get("type") == "link" and _contains_decorative_image(node.get("children") or []):
+            return True
+    return False
+
+
 def render_inlines_md(nodes: list[dict[str, Any]], store: Store) -> str:
     out: list[str] = []
     for node in nodes or []:
@@ -61,8 +72,11 @@ def render_inlines_md(nodes: list[dict[str, Any]], store: Store) -> str:
                     value = "**" + value + "**"
                 out.append(value)
         elif typ == "link":
-            label = render_inlines_md(node.get("children") or [], store)
+            children = node.get("children") or []
+            label = render_inlines_md(children, store)
             if not label.strip():
+                if _contains_decorative_image(children):
+                    continue
                 label = "链接"
             target = resolve_target(node.get("target"), store)
             kind = target.get("kind")
@@ -83,6 +97,8 @@ def render_inlines_md(nodes: list[dict[str, Any]], store: Store) -> str:
                 reason = esc_md(target.get("reason") or "链接不可用")
                 out.append("%s〔链接不可用：%s〕" % (label, reason))
         elif typ == "image":
+            if node.get("role") == "decorative":
+                continue
             alt = esc_md(node.get("alt") or "图片")
             if node.get("status") == "resolved" and node.get("asset_id"):
                 out.append("![%s](/api/v1/assets/%s)" % (alt, node["asset_id"]))
@@ -260,6 +276,8 @@ def render_markdown(doc: dict[str, Any], version: dict[str, Any], store: Store) 
             rendered = render_inlines_md(block.get("inlines") or [], store)
             if not rendered and block.get("text"):
                 rendered = esc_md(block.get("text"))
+            if not rendered:
+                continue
             if typ == "list_item":
                 indent = "  " * max(0, int(block.get("level", 1)) - 1)
                 marker = "1. " if block.get("ordered") else "- "
@@ -302,8 +320,10 @@ def render_markdown(doc: dict[str, Any], version: dict[str, Any], store: Store) 
             lines.append(render_table_md(table, store))
             lines.append("")
         elif typ == "image":
-            lines.append(render_inlines_md([block], store))
-            lines.append("")
+            rendered = render_inlines_md([block], store)
+            if rendered:
+                lines.append(rendered)
+                lines.append("")
         else:
             if block.get("text"):
                 lines.append(esc_md(block.get("text")))
@@ -323,6 +343,8 @@ def render_markdown(doc: dict[str, Any], version: dict[str, Any], store: Store) 
     lines.append("- 主要对象数：标题 %s，表格 %s，表格行 %s，图片 %s" % (
         stats.get("headings", 0), stats.get("tables", 0), stats.get("table_rows", 0), stats.get("images", 0),
     ))
+    if int(stats.get("decorative_images") or 0) > 0:
+        lines.append("- 装饰图：已识别并省略 %s 张（Logo/头像/隐藏副本）；图片资产仍保留" % stats.get("decorative_images"))
     for w in warnings:
         if w.get("severity") != "completeness":
             lines.append("- 提示：%s" % esc_md(w.get("message") or ""))
@@ -351,7 +373,12 @@ def _inline_html(nodes: list[dict[str, Any]], store: Store) -> str:
                 text = "<strong>%s</strong>" % text
             out.append(text)
         elif typ == "link":
-            label = _inline_html(node.get("children") or [], store) or "链接"
+            children = node.get("children") or []
+            label = _inline_html(children, store)
+            if not label:
+                if _contains_decorative_image(children):
+                    continue
+                label = "链接"
             target = resolve_target(node.get("target"), store)
             if target.get("status") != "resolved":
                 reason = _esc_html(target.get("reason") or "链接不可用")
@@ -368,6 +395,8 @@ def _inline_html(nodes: list[dict[str, Any]], store: Store) -> str:
             else:
                 out.append(label)
         elif typ == "image":
+            if node.get("role") == "decorative":
+                continue
             alt = _esc_html(node.get("alt") or "图片")
             if node.get("status") == "resolved" and node.get("asset_id"):
                 out.append('<img class="doc-image" data-asset-id="%s" alt="%s" src="%s">' % (
@@ -492,16 +521,22 @@ def render_preview_html(doc: dict[str, Any], version: dict[str, Any], store: Sto
             parts.append('<%s id="%s" class="section-heading level-%d">%s</%s>' % (
                 tag, _esc_html(anchor), level, content_html, tag))
         elif typ == "paragraph":
-            parts.append('<p id="%s">%s</p>' % (_esc_html(anchor), _inline_html(block.get("inlines") or [], store)))
+            inner = _inline_html(block.get("inlines") or [], store)
+            if inner:
+                parts.append('<p id="%s">%s</p>' % (_esc_html(anchor), inner))
         elif typ == "list_item":
+            inner = _inline_html(block.get("inlines") or [], store)
+            if not inner:
+                continue
             indent = "  " * max(0, int(block.get("level", 1)) - 1)
             marker = "1." if block.get("ordered") else "•"
             parts.append('<div id="%s" class="list-item level-%d" style="margin-left:%dpx"><span class="li-marker">%s</span>%s</div>' % (
                 _esc_html(anchor), max(1, int(block.get("level", 1))), (max(1, int(block.get("level", 1))) - 1) * 22,
-                marker, _inline_html(block.get("inlines") or [], store)))
+                marker, inner))
         elif typ == "quote":
-            parts.append('<blockquote id="%s">%s</blockquote>' % (
-                _esc_html(anchor), _inline_html(block.get("inlines") or [], store) if block.get("inlines") else _esc_html(block.get("text") or "")))
+            inner = _inline_html(block.get("inlines") or [], store) if block.get("inlines") else _esc_html(block.get("text") or "")
+            if inner:
+                parts.append('<blockquote id="%s">%s</blockquote>' % (_esc_html(anchor), inner))
         elif typ == "callout":
             body = _inline_html(block.get("inlines") or [], store) if block.get("inlines") else _esc_html(block.get("text") or "")
             parts.append('<aside id="%s" class="callout"><strong>%s</strong><div>%s</div></aside>' % (
@@ -523,7 +558,9 @@ def render_preview_html(doc: dict[str, Any], version: dict[str, Any], store: Sto
             parts.append(_preview_table_html(table, store, max_rows=max_rows))
             parts.append("</section>")
         elif typ == "image":
-            parts.append('<p id="%s">%s</p>' % (_esc_html(anchor), _inline_html([block], store)))
+            inner = _inline_html([block], store)
+            if inner:
+                parts.append('<p id="%s">%s</p>' % (_esc_html(anchor), inner))
         elif block.get("text"):
             parts.append('<p id="%s">%s</p>' % (_esc_html(anchor), _esc_html(block.get("text") or "")))
     parts.append("</main>")
@@ -538,5 +575,7 @@ def render_preview_html(doc: dict[str, Any], version: dict[str, Any], store: Sto
     stats = version.get("stats") or {}
     parts.append("<li>主要对象数：标题 %s，表格 %s，表格行 %s，图片 %s</li>" % (
         stats.get("headings", 0), stats.get("tables", 0), stats.get("table_rows", 0), stats.get("images", 0)))
+    if int(stats.get("decorative_images") or 0) > 0:
+        parts.append("<li>装饰图：已识别并省略 %s 张（Logo/头像/隐藏副本）；图片资产仍保留</li>" % stats.get("decorative_images"))
     parts.append("</ul></footer></article>")
     return "".join(parts)

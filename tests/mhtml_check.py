@@ -14,7 +14,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from repertorium.fixtures import PNG_1X1, make_mhtml_fixture
+from repertorium.fixtures import PNG_1X1, make_mhtml_decorative_fixture, make_mhtml_fixture
 from repertorium.parse_mhtml import parse_mhtml
 from repertorium.parser_common import ParseContext, ParseError
 from repertorium.paths import DataPaths
@@ -59,6 +59,29 @@ def main() -> int:
         assert len(chrome_images) == 1 and chrome_images[0]["status"] == "resolved", chrome_images
         assert any(t.get("merges") for t in chrome["tables"])
         print("OK real Chrome captureSnapshot MHTML: title, text, image, merged table, no warnings", flush=True)
+
+        # 1c. Confirmed template signatures: header/avatar/comment/official/section icon/hidden copy.
+        deco = parse(base, "templates.mhtml", make_mhtml_decorative_fixture())
+        reasons = {item["reason"] for item in deco["meta"]["decorative_images"]}
+        assert deco["meta"]["decorative_images_omitted"] == 7, deco["meta"]["decorative_images"]
+        assert {"global_header_container", "comment_author_avatar", "section_header_icon",
+                "comment_avatar_or_logo", "ancestor_inline_hidden", "same_asset_as_decorative"} <= reasons, reasons
+
+        def collect_images(nodes):
+            result = []
+            for node in nodes or []:
+                if node.get("type") == "image":
+                    result.append(node)
+                elif node.get("type") == "link":
+                    result.extend(collect_images(node.get("children") or []))
+            return result
+
+        visible_images = [image for block in deco["blocks"] for image in collect_images(block.get("inlines") or [])
+                          if image.get("role") != "decorative"]
+        assert [image.get("alt") for image in visible_images] == ["年度营收趋势图"], visible_images
+        assert "翠柏正文标记" in json.dumps(deco["blocks"], ensure_ascii=False)
+        assert "隐藏副本图表" not in json.dumps([b for b in deco["blocks"] if b.get("role") != "decorative"], ensure_ascii=False)
+        print("OK template decorative filter: 7 decorative signatures, hidden copy does not hide visible content image", flush=True)
 
         # 2. Charset comes only from the MIME Content-Type header (HTML has no meta charset).
         gbk_html = '<!doctype html><html><head><title>内网 GBK 归档</title></head><body><p>青松编码标记：中文应正确解码。</p></body></html>'

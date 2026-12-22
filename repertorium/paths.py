@@ -7,11 +7,11 @@ from pathlib import Path
 
 APP_NAME = "Repertorium 分析台"
 APP_ID = "Repertorium"
-VERSION = "0.2.3"
+VERSION = "0.2.4"
 API_VERSION = "v1"
 CONTENT_CONTRACT = "1.0"
 READING_SPEC = "1.0"
-RELEASE = "2026.12.18.1"
+RELEASE = "2026.12.22.1"
 SIZE_LIMIT = 10_000_000
 
 PACKAGE_DIR = Path(__file__).resolve().parent

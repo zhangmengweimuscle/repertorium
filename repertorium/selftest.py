@@ -17,7 +17,7 @@ from urllib.parse import quote
 
 from .fixtures import (
     make_appendix_html, make_appendix_v2_html, make_csv_fixture, make_docx_fixture,
-    make_html_fixture, make_md_fixture, make_mhtml_fixture, make_xlsx_fixture,
+    make_html_fixture, make_md_fixture, make_mhtml_decorative_fixture, make_mhtml_fixture, make_xlsx_fixture,
 )
 from .paths import APP_ID, API_VERSION, DataPaths, READING_SPEC, SIZE_LIMIT, VERSION, now_iso, resource_path
 from .util import atomic_write_json, read_json
@@ -460,11 +460,29 @@ def run_selftest(prod_paths: DataPaths) -> dict[str, Any]:
             assert mtbls and mtbls[0]["merges"], "MHTML 的 HTML 表格/合并范围未保留"
             mhits = client.get("/api/v1/search?q=" + quote("云杉归档标记"))
             assert mhits["total"] == 1, "MHTML 正文未建立可检索索引"
+            # Decorative-image signatures confirmed on both intranet templates.
+            jd = import_bytes("templates.mhtml", make_mhtml_decorative_fixture(), "batch/templates.mhtml")
+            assert jd.get("status") in ("completed", "partial"), "装饰图模板 MHTML 处理失败：%s" % jd.get("message")
+            deco_id = jd["result"]["document_id"]
+            deco_detail = client.get("/api/v1/documents/" + deco_id)
+            assert deco_detail.get("status") == "ready", "装饰图过滤不应把完整 MHTML 变成 partial"
+            deco_stats = deco_detail["versions"][0].get("stats") or {}
+            assert int(deco_stats.get("images") or 0) == 1, "正文可见图片应只保留 1 张：%r" % deco_stats
+            assert int(deco_stats.get("decorative_images") or 0) >= 6, "装饰图识别数量不足：%r" % deco_stats
+            deco_md = client.raw("GET", "/api/v1/documents/%s/markdown" % deco_id)[1].decode("utf-8")
+            assert "年度营收趋势图" in deco_md and "/api/v1/assets/" in deco_md, "正文图未保留在 Markdown 投影"
+            for omitted in ("站点标题Logo", "用户头像", "隐藏副本图表"):
+                assert omitted not in deco_md, "装饰图未从 Markdown 投影省略：" + omitted
+            for hidden_term in ("站点标题Logo", "用户头像", "隐藏副本图表"):
+                found = client.get("/api/v1/search?q=" + quote(hidden_term))
+                assert found["total"] == 0, "装饰图 alt 不应进入检索：" + hidden_term
+            content_search = client.get("/api/v1/search?q=" + quote("翠柏正文标记"))
+            assert content_search["total"] == 1, "正文文字检索不应受装饰图过滤影响"
             checks.append(_check(
                 "T05", "HTML/MHTML 安全、内嵌资源与合并表", "pass",
-                "HTML 脚本未执行/未进入正文和检索，远程图片未抓取、危险链接降级；MHTML 正文与 cid:/Content-Location 内嵌图片均可读取，合并表与警告正确。",
-                "HTML 静态内容与表格可读，脚本和远程资源不生效；完整 MHTML 为 ready，内嵌图片可经资源接口取回。",
-                "HTML 为 partial 且 javascript 链接不可点击；MHTML 为 ready，2 张内嵌图片均解析并可取回；表头合并已保留。",
+                "HTML 脚本未执行/未进入正文和检索，远程图片未抓取、危险链接降级；MHTML 正文与内嵌图片可读；模板 Logo/头像/隐藏副本被默认省略，但正文图保留、图片资产与元数据仍在。",
+                "HTML 静态内容与表格可读，脚本和远程资源不生效；完整 MHTML 为 ready，内嵌图片可经资源接口取回；装饰图不进入 Markdown 投影和检索。",
+                "HTML 为 partial 且 javascript 链接不可点击；MHTML 为 ready，2 张内嵌图片可读取；模板装饰图过滤后正文保留 1 张图、搜索不命中装饰 alt；表头合并已保留。",
             ))
         except Exception as exc:
             checks.append(_check(

@@ -95,7 +95,7 @@ def compute_content_hash(content: dict[str, Any], tables: list[dict[str, Any]],
 
 def build_stats(blocks: list[dict[str, Any]], tables: list[dict[str, Any]]) -> dict[str, Any]:
     counts: dict[str, int] = {"blocks": len(blocks), "headings": 0, "paragraphs": 0, "tables": len(tables),
-                              "table_rows": 0, "images": 0}
+                              "table_rows": 0, "images": 0, "decorative_images": 0}
     for b in blocks:
         typ = b.get("type")
         if typ == "heading":
@@ -104,7 +104,10 @@ def build_stats(blocks: list[dict[str, Any]], tables: list[dict[str, Any]]) -> d
             counts["paragraphs"] += 1
         for inline in b.get("inlines") or []:
             if isinstance(inline, dict) and inline.get("type") == "image":
-                counts["images"] += 1
+                if inline.get("role") == "decorative":
+                    counts["decorative_images"] += 1
+                else:
+                    counts["images"] += 1
     for t in tables:
         counts["table_rows"] += len(t.get("rows") or [])
     return counts

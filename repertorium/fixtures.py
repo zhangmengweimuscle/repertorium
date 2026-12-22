@@ -8,6 +8,12 @@ from xml.sax.saxutils import escape
 PNG_1X1 = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII="
 )
+PNG_RED_1X1 = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGM4YWPzHwAFUAJA1CVDXgAAAABJRU5ErkJggg=="
+)
+PNG_BLUE_1X1 = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOw6TnxHwAFKAKQczK95wAAAABJRU5ErkJggg=="
+)
 
 
 def _zip(files: dict[str, str | bytes]) -> bytes:
@@ -273,6 +279,57 @@ def make_mhtml_fixture() -> bytes:
         image.add_header("Content-ID", cid)
         image.add_header("Content-Location", location)
         root.attach(image)
+    return root.as_bytes()
+
+
+def make_mhtml_decorative_fixture() -> bytes:
+    """Template A/B decorative images plus a visible content image and its hidden copy."""
+    from email import charset as email_charset
+    from email.mime.image import MIMEImage
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+
+    avatar_uri = "data:image/png;base64," + base64.b64encode(PNG_BLUE_1X1).decode("ascii")
+    html_text = """<!doctype html>
+<html><head><meta charset="utf-8"><title>模板装饰图回归</title></head><body>
+<div class="globalHeader ant-layout-header"><div class="indexHeader"><div class="ant-row headerRow">
+  <div class="ant-col-1"><a href="/"><img class="title" src="cid:brand-logo@example.invalid" alt="站点标题Logo"></a></div>
+  <div class="ant-col-12 right"><div class="rightIcon"><span class="ant-avatar ant-avatar-square"><img class="ant-dropdown-trigger" src="cid:header-avatar@example.invalid" alt="用户头像"></span></div></div>
+</div></div></div>
+<div class="ant-layout-content"><div class="knowledgeContentSubject">
+  <h1>年度分析归档</h1>
+  <p>正文段落，正文检索标记：翠柏正文标记。</p>
+  <img src="cid:content-chart@example.invalid" alt="年度营收趋势图">
+  <div class="comment-thread parent"><div class="comment">
+    <p class="author">评论作者区域</p>
+    <img src="%s" alt="">
+    <div class="comment-info"><p class="author"><div><div><span><img src="%s" alt=""></span></div></div></p></div>
+    <div id="answer_all_question_header" class="ant-row answerQuestion"><div class="ant-col-8"><img src="data:image/png;base64,%s" alt=""></div></div>
+    <img src="https://example.invalid/static/media/official.33fc8484.png" alt="">
+  </div></div>
+  <div style="display:none"><img src="cid:content-chart@example.invalid" alt="隐藏副本图表"></div>
+</div></div>
+</body></html>""" % (avatar_uri, avatar_uri, base64.b64encode(PNG_1X1).decode("ascii"))
+    root = MIMEMultipart("related", boundary="----=_RepertoriumMHTMLDecorative")
+    root["MIME-Version"] = "1.0"
+    root["Content-Location"] = "https://intranet.example.invalid/templates/report.html"
+    cs = email_charset.Charset("utf-8")
+    cs.body_encoding = email_charset.QP
+    html_part = MIMEText(html_text, "html", cs)
+    html_part["Content-Location"] = "https://intranet.example.invalid/templates/report.html"
+    root.attach(html_part)
+    for cid, data, location in (
+        ("<brand-logo@example.invalid>", PNG_RED_1X1, "https://intranet.example.invalid/assets/logo.png"),
+        ("<header-avatar@example.invalid>", PNG_RED_1X1, "https://intranet.example.invalid/assets/avatar.png"),
+        ("<content-chart@example.invalid>", PNG_1X1, "https://intranet.example.invalid/assets/content-chart.png"),
+    ):
+        image = MIMEImage(data, _subtype="png")
+        image.add_header("Content-ID", cid)
+        image.add_header("Content-Location", location)
+        root.attach(image)
+    official = MIMEImage(PNG_BLUE_1X1, _subtype="png")
+    official.add_header("Content-Location", "https://example.invalid/static/media/official.33fc8484.png")
+    root.attach(official)
     return root.as_bytes()
 
 
